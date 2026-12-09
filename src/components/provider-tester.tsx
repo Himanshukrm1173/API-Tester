@@ -915,8 +915,9 @@ export function ProviderTester({
                 id="api-key-security-note"
                 className="text-xs leading-relaxed text-muted-foreground"
               >
-                Never saved in localStorage, cookies, URLs, or our database,
-                and redacted from every response and error.
+                Use a key you can rotate. Test results may consume your quota.
+                Never saved in localStorage, cookies, URLs, or our database, and
+                redacted from every response and error.
               </p>
             </div>
 
@@ -1207,6 +1208,12 @@ export function ProviderTester({
             role="dialog"
             aria-modal="true"
             aria-labelledby="costly-confirm-title"
+            aria-describedby="costly-confirm-desc"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setShowCostConfirm(false);
+              }
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           >
             <div className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-card p-6 shadow-xl">
@@ -1222,7 +1229,10 @@ export function ProviderTester({
                   >
                     Confirm Costly API Tests
                   </h3>
-                  <p className="text-sm text-muted-foreground">
+                  <p
+                    id="costly-confirm-desc"
+                    className="text-sm text-muted-foreground"
+                  >
                     The following selected capabilities may incur real provider
                     charges on your API key. Smallest documented outputs and
                     cheapest models will be used:

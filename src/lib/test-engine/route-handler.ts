@@ -178,6 +178,16 @@ export async function handleTestPost(
       const costlyLimiter = deps.checkCostlyRateLimit ?? checkCostlyRateLimitByIp;
       const costlyLimit = await costlyLimiter(ip);
       if (!costlyLimit.allowed) {
+        if (costlyLimit.unavailable) {
+          return Response.json(
+            {
+              error:
+                costlyLimit.unavailableReason ??
+                "Costly tests are temporarily unavailable in fail-closed production mode.",
+            },
+            { status: 503, headers: NO_STORE_HEADERS },
+          );
+        }
         return Response.json(
           {
             error:
@@ -212,7 +222,10 @@ export async function handleTestPost(
               captchaResult.reason ??
               "CAPTCHA verification is required before running costly tests.",
           },
-          { status: 400, headers: rateHeaders },
+          {
+            status: captchaResult.unavailable ? 503 : 400,
+            headers: rateHeaders,
+          },
         );
       }
     }

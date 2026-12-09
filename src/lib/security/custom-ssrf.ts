@@ -131,8 +131,11 @@ export function isDisallowedIpv6(ip: string): boolean {
 
   // ::/96 unspecified, ::1 loopback, and deprecated IPv4-compatible ::/96
   if (allZeroPrefix && h5 === 0) return true;
-  // ::ffff:0:0/96 IPv4-mapped IPv6
+  // ::ffff:0:0/96 IPv4-mapped IPv6 and ::ffff:0:0:0/96 IPv4-translated (RFC 2765)
   if (allZeroPrefix && h5 === 0xffff) return true;
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0xffff && h5 === 0) {
+    return true;
+  }
   // 0064:ff9b::/96 and 0064:ff9b:1::/48 NAT64
   if (h0 === 0x0064 && h1 === 0xff9b && (allZeroPrefix || h2 === 1 || (h2 === 0 && h3 === 0))) {
     return true;

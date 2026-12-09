@@ -66,6 +66,10 @@ export function checkSameOriginRequest(request: Request): SameOriginResult {
     .get("sec-fetch-site")
     ?.trim()
     .toLowerCase();
+  const secFetchMode = request.headers
+    .get("sec-fetch-mode")
+    ?.trim()
+    .toLowerCase();
 
   if (secFetchSite && secFetchSite !== "same-origin") {
     return {
@@ -74,8 +78,25 @@ export function checkSameOriginRequest(request: Request): SameOriginResult {
     };
   }
 
+  if (secFetchMode && secFetchSite !== "same-origin") {
+    return {
+      allowed: false,
+      reason: "Browser requests must be same-origin.",
+    };
+  }
+
   const expectedOrigins = getExpectedOrigins(request);
   const rawOrigin = request.headers.get("origin");
+  const rawReferer = request.headers.get("referer");
+
+  // Browser requests (sec-fetch-site or sec-fetch-mode present) must supply a valid same-origin Origin or Referer.
+  // Non-browser clients without Fetch Metadata headers are gated by Turnstile + Upstash rate limiting.
+  if (secFetchSite === "same-origin" && rawOrigin === null && rawReferer === null) {
+    return {
+      allowed: false,
+      reason: "Browser requests must include an Origin or Referer header.",
+    };
+  }
   if (rawOrigin !== null) {
     const parsedOrigin = parseOriginHeader(rawOrigin);
     if (
@@ -92,7 +113,6 @@ export function checkSameOriginRequest(request: Request): SameOriginResult {
     return { allowed: true };
   }
 
-  const rawReferer = request.headers.get("referer");
   if (rawReferer !== null) {
     const parsedReferer = parseOriginHeader(rawReferer);
     if (

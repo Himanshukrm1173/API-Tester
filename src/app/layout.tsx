@@ -57,22 +57,28 @@ export default function RootLayout({
               <nav aria-label="Main navigation" className="flex items-center gap-1">
                 <Link
                   href="/"
-                  className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   Providers
                 </Link>
                 <Link
                   href="/custom"
-                  className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   Custom API
+                </Link>
+                <Link
+                  href="/privacy"
+                  className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  Privacy
                 </Link>
               </nav>
             </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs text-muted-foreground">
               <ShieldCheck aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Phase 5 Custom Mode &middot; No keys stored</span>
+              <span>No keys stored &middot; Zero key logging</span>
             </div>
           </div>
         </header>
@@ -88,10 +94,18 @@ export default function RootLayout({
         <footer className="border-t border-border bg-muted/30">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <p>
-              Endpoints and free-tier terms are sourced strictly from official
-              provider documentation.
+              Provider offers and limits are verified as of each record&apos;s
+              date and may change without notice.
             </p>
-            <p>Read-only catalog &middot; Supabase RLS enforced</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/privacy"
+                className="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                Privacy &amp; Key Handling
+              </Link>
+              <span>Read-only catalog &middot; Supabase RLS enforced</span>
+            </div>
           </div>
         </footer>
       </body>
