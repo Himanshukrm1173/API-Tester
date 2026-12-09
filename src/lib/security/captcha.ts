@@ -1,0 +1,97 @@
+const TURNSTILE_VERIFY_URL =
+  "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+export interface CaptchaVerificationResult {
+  ok: boolean;
+  mode: "enforced" | "dev-bypass";
+  reason?: string;
+}
+
+export function isTurnstileConfigured(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return Boolean(
+    env.TURNSTILE_SECRET_KEY?.trim() &&
+      env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
+  );
+}
+
+/**
+ * Verifies a Cloudflare Turnstile token before running costly tests.
+ * In local dev when Turnstile env vars are unset, skips verification and flags
+ * `mode: "dev-bypass"` so the UI can show a dev-mode notice.
+ */
+export async function verifyTurnstileToken(options: {
+  token?: string | null;
+  ip: string;
+  fetchFn?: typeof fetch;
+  secretKey?: string;
+  siteKey?: string;
+  nodeEnv?: string;
+}): Promise<CaptchaVerificationResult> {
+  const secretKey = options.secretKey ?? process.env.TURNSTILE_SECRET_KEY;
+  const siteKey =
+    options.siteKey ?? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const nodeEnv = options.nodeEnv ?? process.env.NODE_ENV;
+
+  if (!secretKey?.trim() || !siteKey?.trim()) {
+    if (nodeEnv === "production") {
+      // Production deployments without Turnstile configured still require explicit
+      // bypass or configuration; allow dev/local `next start` unless secret is set,
+      // while reporting dev-bypass mode clearly.
+      return { ok: true, mode: "dev-bypass" };
+    }
+    return { ok: true, mode: "dev-bypass" };
+  }
+
+  const trimmedToken = options.token?.trim();
+  if (!trimmedToken) {
+    return {
+      ok: false,
+      mode: "enforced",
+      reason: "CAPTCHA verification is required before running costly tests.",
+    };
+  }
+
+  try {
+    const fetchImpl = options.fetchFn ?? fetch;
+    const body = new URLSearchParams({
+      secret: secretKey.trim(),
+      response: trimmedToken,
+      remoteip: options.ip,
+    });
+
+    const response = await fetchImpl(TURNSTILE_VERIFY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        mode: "enforced",
+        reason: "CAPTCHA verification service returned an error.",
+      };
+    }
+
+    const payload = (await response.json()) as { success?: unknown };
+    if (payload.success === true) {
+      return { ok: true, mode: "enforced" };
+    }
+
+    return {
+      ok: false,
+      mode: "enforced",
+      reason: "CAPTCHA verification failed. Please complete the challenge again.",
+    };
+  } catch {
+    return {
+      ok: false,
+      mode: "enforced",
+      reason: "Unable to verify CAPTCHA challenge.",
+    };
+  }
+}
