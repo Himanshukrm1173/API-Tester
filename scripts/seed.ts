@@ -158,6 +158,10 @@ async function main() {
       confirmation_note: cap.confirmation_note,
       fallback_endpoints: cap.fallback_endpoints ?? null,
       model_selection: cap.model_selection ?? null,
+      host: cap.host ?? null,
+      max_response_bytes: cap.max_response_bytes ?? (cap.cost_warning ? 8 * 1024 * 1024 : 1024 * 1024),
+      max_wait_ms: cap.max_wait_ms ?? null,
+      job_id_pattern: cap.job_id_pattern ?? null,
     };
   });
   const { error: capErr } = await supabase

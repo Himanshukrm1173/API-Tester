@@ -5,6 +5,8 @@ import {
   publicSampleAssetSchema,
   samplePromptSchema,
   type Capability,
+  type FreeOfferType,
+  type OfferStatus,
   type Provider,
   type ProviderWithCapabilityCount,
   type PublicSampleAsset,
@@ -12,7 +14,7 @@ import {
 } from "./types";
 
 const PROVIDER_SELECT =
-  "id, slug, name, base_url, allowed_hosts, auth_type, auth_header_name, docs_url, free_offer_type, free_offer_note, offer_status, source_url, last_verified, created_at";
+  "id, slug, name, aliases, category, base_url, allowed_hosts, auth_type, auth_header_name, docs_url, free_offer_type, free_offer_note, offer_status, source_url, last_verified, created_at";
 
 const CAPABILITY_SELECT =
   "id, provider_id, key, label, host, method, path, request_template, success_rule, cost_warning, asset_type, async_job, poll_path, max_response_bytes, max_wait_ms, job_id_pattern, source_url, confirmation_note, fallback_endpoints, model_selection, created_at";
@@ -22,8 +24,16 @@ const SAMPLE_PROMPT_SELECT = "id, category, prompt, created_at";
 const PUBLIC_TEST_ASSET_SELECT =
   "type, duration_sec, mime, description, expected_text";
 
+export const STALE_VERIFICATION_DAYS = 90;
+
+export interface ProviderFilterOptions {
+  searchTerm?: string;
+  offerType?: FreeOfferType | "all";
+  category?: string | "all";
+  offerStatus?: OfferStatus | "all";
+}
+
 function sanitizeSearchTerm(raw: string): string {
-  // Remove PostgREST filter syntax characters and SQL wildcard metacharacters
   return raw
     .trim()
     .replace(/[,()*%_'\\"]/g, " ")
@@ -32,30 +42,123 @@ function sanitizeSearchTerm(raw: string): string {
     .slice(0, 80);
 }
 
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0]!;
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const temp = prev[j]!;
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      prev[j] = Math.min(prev[j]! + 1, prev[j - 1]! + 1, diag + cost);
+      diag = temp;
+    }
+  }
+  return prev[b.length]!;
+}
+
+export function matchesProviderSearch(
+  provider: Pick<Provider, "name" | "slug" | "aliases" | "free_offer_note">,
+  rawSearch: string,
+): boolean {
+  const clean = sanitizeSearchTerm(rawSearch).toLowerCase();
+  if (!clean) return true;
+
+  const candidates = [
+    provider.name.toLowerCase(),
+    provider.slug.toLowerCase(),
+    ...provider.aliases.map((alias) => alias.toLowerCase()),
+  ];
+
+  if (candidates.some((cand) => cand.includes(clean))) {
+    return true;
+  }
+
+  if (provider.free_offer_note.toLowerCase().includes(clean)) {
+    return true;
+  }
+
+  // Lightweight typo tolerance for queries >= 4 chars
+  if (clean.length >= 4) {
+    const maxDist = clean.length >= 7 ? 2 : 1;
+    for (const cand of candidates) {
+      const words = cand.split(/[\s-]+/).filter(Boolean);
+      if (
+        levenshteinDistance(clean, cand) <= maxDist ||
+        words.some((w) => w.length >= 4 && levenshteinDistance(clean, w) <= maxDist)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export function filterProviders(
+  providers: ProviderWithCapabilityCount[],
+  filters: ProviderFilterOptions = {},
+): ProviderWithCapabilityCount[] {
+  const {
+    searchTerm = "",
+    offerType = "all",
+    category = "all",
+    offerStatus = "all",
+  } = filters;
+
+  return providers.filter((provider) => {
+    if (offerType !== "all" && provider.free_offer_type !== offerType) {
+      return false;
+    }
+    if (
+      category !== "all" &&
+      !provider.category.some((c) => c.toLowerCase() === category.toLowerCase())
+    ) {
+      return false;
+    }
+    if (offerStatus !== "all" && provider.offer_status !== offerStatus) {
+      return false;
+    }
+    if (searchTerm.trim() && !matchesProviderSearch(provider, searchTerm)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function isProviderStale(
+  lastVerified: string,
+  nowMs = Date.now(),
+): boolean {
+  const verifiedMs = Date.parse(lastVerified);
+  if (Number.isNaN(verifiedMs)) return true;
+  const ageDays = (nowMs - verifiedMs) / (1000 * 60 * 60 * 24);
+  return ageDays > STALE_VERIFICATION_DAYS;
+}
+
 export async function listProvidersWithCounts(
   client: SupabaseClient,
-  searchTerm = "",
+  searchTermOrFilters: string | ProviderFilterOptions = "",
 ): Promise<ProviderWithCapabilityCount[]> {
-  const clean = sanitizeSearchTerm(searchTerm);
+  const filters: ProviderFilterOptions =
+    typeof searchTermOrFilters === "string"
+      ? { searchTerm: searchTermOrFilters }
+      : searchTermOrFilters;
 
-  let query = client
+  const { data, error } = await client
     .from("providers")
     .select(`${PROVIDER_SELECT}, capabilities(count)`)
     .order("name", { ascending: true });
 
-  if (clean.length > 0) {
-    const pattern = `%${clean}%`;
-    query = query.or(
-      `name.ilike.${pattern},slug.ilike.${pattern},free_offer_note.ilike.${pattern}`,
-    );
-  }
-
-  const { data, error } = await query;
   if (error) {
     throw new Error(`Failed to load providers: ${error.message}`);
   }
 
-  return (data ?? []).map((row) => {
+  const all = (data ?? []).map((row) => {
     const parsed = providerSchema.parse(row);
     const capRel = (row as { capabilities?: Array<{ count: number }> })
       .capabilities;
@@ -68,6 +171,8 @@ export async function listProvidersWithCounts(
       capability_count: count,
     };
   });
+
+  return filterProviders(all, filters);
 }
 
 export async function getProviderWithCapabilitiesBySlug(
@@ -144,10 +249,6 @@ function getSafeDisplayName(
   return `sample-${type}.${ext}`;
 }
 
-/**
- * Loads safe public metadata for image/audio/video test assets without selecting
- * or exposing private storage_path values or signed URLs to client components.
- */
 export async function listPublicSampleAssets(
   client: SupabaseClient,
 ): Promise<PublicSampleAsset[]> {
@@ -174,7 +275,8 @@ export async function listPublicSampleAssets(
         : Number(row.duration_sec);
     const parsedDuration =
       duration !== null && Number.isFinite(duration) ? duration : null;
-    const mime = typeof row.mime === "string" ? row.mime : "application/octet-stream";
+    const mime =
+      typeof row.mime === "string" ? row.mime : "application/octet-stream";
 
     return publicSampleAssetSchema.parse({
       type: assetType,

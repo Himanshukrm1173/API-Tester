@@ -37,6 +37,8 @@ function makeProvider(baseUrl: string, allowedHosts: string[]): Provider {
     name: "Mock Phase 4",
     base_url: baseUrl,
     allowed_hosts: allowedHosts,
+    aliases: [],
+    category: [],
     auth_type: "bearer",
     auth_header_name: "Authorization",
     docs_url: "https://example.com/docs",

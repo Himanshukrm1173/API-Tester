@@ -117,14 +117,20 @@ function StatusBadge({ status }: { status: TestStatus }) {
 
 export function CustomApiTester({
   turnstileSiteKey = null,
+  initialName,
 }: {
   turnstileSiteKey?: string | null;
+  initialName?: string;
 }) {
   const [curlInput, setCurlInput] = useState("");
   const [curlError, setCurlError] = useState<string | null>(null);
   const [curlSuccess, setCurlSuccess] = useState<string | null>(null);
 
-  const [name, setName] = useState("Custom API Check");
+  const [name, setName] = useState(
+    initialName && initialName.trim().length > 0
+      ? initialName.trim().slice(0, 80)
+      : "Custom API Check",
+  );
   const [method, setMethod] = useState<CustomHttpMethod>("GET");
   const [url, setUrl] = useState("https://");
   const [authType, setAuthType] = useState<CustomAuthType>("bearer");

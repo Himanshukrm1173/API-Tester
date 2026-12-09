@@ -3,7 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AlertCircle, ArrowLeft, ExternalLink } from "lucide-react";
-import { FreeOfferBadge, OfferStatusBadge } from "@/components/provider-badges";
+import {
+  FreeOfferBadge,
+  OfferStatusBadge,
+  StaleVerificationBadge,
+} from "@/components/provider-badges";
+import { isProviderStale } from "@/lib/supabase/queries";
 import { ProviderTester } from "@/components/provider-tester";
 import { Separator } from "@/components/ui/separator";
 import { createSupabaseAnonClient } from "@/lib/supabase/client";
@@ -87,6 +92,9 @@ async function ProviderDetailContent({
           <div className="flex flex-wrap gap-2">
             <FreeOfferBadge type={provider.free_offer_type} />
             <OfferStatusBadge status={provider.offer_status} />
+            {isProviderStale(provider.last_verified) && (
+              <StaleVerificationBadge lastVerified={provider.last_verified} />
+            )}
           </div>
         </div>
 

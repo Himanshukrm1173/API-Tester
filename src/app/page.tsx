@@ -40,9 +40,9 @@ export default function HomePage() {
           Inspect verified API capabilities before testing your key
         </h1>
         <p className="max-w-2xl text-base leading-relaxed text-muted-foreground">
-          Browse supported providers, check whether free API access is offered
-          separately from consumer chat subscriptions, and inspect doc-verified
-          endpoints. Live API key testing will be enabled in Phase 2.
+          Browse doc-verified providers, check whether free API access is
+          offered separately from consumer or student subscriptions, or test any
+          custom HTTPS endpoint with zero key persistence.
         </p>
       </section>
 
