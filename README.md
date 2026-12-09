@@ -78,4 +78,35 @@ A public, privacy-first web application to test AI and HTTP API keys against ver
 - **Phase 4**: Costly & async tests (Embeddings, Image, TTS, Video start+poll, Turnstile) — Complete
 - **Phase 5**: Custom API mode (cURL import, SSRF guard with DNS pinning, secret redaction) — Complete
 - **Phase 6**: Expanded Provider Catalog (28 verified providers, alias/typo search, filters, stale warnings) — Complete
-- **Phase 7**: Hardening and launch — Planned
+- **Phase 7**: Hardening & Launch Prep (fail-closed production controls, `/privacy`, `/api/health`, CI, Dependabot, security review) — Complete
+
+## Vercel Deployment & Smoke Test Checklist
+
+### 1. Import Repository
+1. Go to [vercel.com/new](https://vercel.com/new) and import `Himanshukrm1173/API-Tester`.
+2. Leave Framework Preset as **Next.js** and Root Directory as `./`.
+
+### 2. Configure Environment Variables (Names Only)
+
+| Variable Name | Scope | Exposure Rule |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Production, Preview | Safe for `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Production, Preview | Safe for `NEXT_PUBLIC_` (read-only RLS enforced) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Production, Preview | Safe for `NEXT_PUBLIC_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Production-only** (never Preview if untrusted PRs) | **NEVER** prefix `NEXT_PUBLIC_` |
+| `UPSTASH_REDIS_REST_URL` | **Production-only** | **NEVER** prefix `NEXT_PUBLIC_` |
+| `UPSTASH_REDIS_REST_TOKEN` | **Production-only** | **NEVER** prefix `NEXT_PUBLIC_` |
+| `TURNSTILE_SECRET_KEY` | **Production-only** | **NEVER** prefix `NEXT_PUBLIC_` |
+
+> **Fail-Closed Production Rule:** In `NODE_ENV=production`, if Upstash Redis (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) or Turnstile (`NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`) are missing or unreachable, costly capabilities and `/api/custom` return **HTTP 503** rather than bypassing protection.
+
+### 3. Optional Supabase Keep-Alive
+Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as GitHub repository secrets so `.github/workflows/supabase-keepalive.yml` pings `providers` twice weekly.
+
+### 4. Post-Deploy Smoke Test Checklist
+1. `GET /api/health` returns `200` `{ "ok": true, "status": "healthy" }` with `Cache-Control: no-store`.
+2. `GET /` loads the 28-provider catalog with search and filter controls.
+3. `GET /privacy` renders key-handling and third-party disclosures cleanly.
+4. `POST /api/test` with a valid provider + dummy key returns `NO_ACCESS` (401/403 from provider) with the dummy key redacted from `rawResponseRedacted`.
+5. `POST /api/custom` with `https://127.0.0.1` is rejected (`400` SSRF guard), and without a Turnstile token in production is rejected (`400`).
+6. Inspect response headers on `/` and `/api/health` to confirm `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` on `/api/*`.

@@ -55,6 +55,16 @@ export async function handleCustomPost(
     };
 
     if (!rateLimit.allowed) {
+      if (rateLimit.unavailable) {
+        return Response.json(
+          {
+            error:
+              rateLimit.unavailableReason ??
+              "Custom API mode is unavailable in fail-closed production mode.",
+          },
+          { status: 503, headers: NO_STORE_HEADERS },
+        );
+      }
       return Response.json(
         {
           error:
@@ -122,7 +132,10 @@ export async function handleCustomPost(
             captchaResult.reason ??
             "CAPTCHA verification is required for custom API requests.",
         },
-        { status: 400, headers: rateHeaders },
+        {
+          status: captchaResult.unavailable ? 503 : 400,
+          headers: rateHeaders,
+        },
       );
     }
 
@@ -145,7 +158,7 @@ export async function handleCustomPost(
       authSecretForCatch,
     );
     const isPolicyRejection =
-      /HTTPS|SSRF|port|credentials|blocked|header|DNS|Multipart|Invalid URL|disallowed|private|reserved|64 KB/i.test(
+      /HTTPS|SSRF|port|credentials|blocked|header|DNS|Multipart|Invalid URL|disallowed|private|reserved|64 KB|empty|whitespace|hostname is missing|did not resolve/i.test(
         safeMsg,
       );
     return Response.json(

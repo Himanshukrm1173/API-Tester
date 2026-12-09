@@ -462,6 +462,9 @@ export function CustomApiTester({
                     )}
                   </Button>
                 </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Use a key you can rotate. Test results may consume your quota.
+                </p>
               </div>
             </div>
           )}

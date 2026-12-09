@@ -11,10 +11,9 @@ import {
   OfferStatusBadge,
   StaleVerificationBadge,
 } from "@/components/provider-badges";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
+  filterProviders,
   isProviderStale,
-  listProvidersWithCounts,
 } from "@/lib/supabase/queries";
 import type {
   FreeOfferType,
@@ -62,11 +61,8 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
   const [offerStatus, setOfferStatus] = useState<OfferStatus | "all">("all");
   const [providers, setProviders] =
     useState<ProviderWithCapabilityCount[]>(initialProviders);
-  const [isSearching, setIsSearching] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
   const isFirstMount = useRef(true);
-  const requestSeq = useRef(0);
 
   const hasActiveFilters =
     query.trim().length > 0 ||
@@ -80,42 +76,25 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
       return;
     }
 
-    const seq = ++requestSeq.current;
     const trimmed = query.trim();
 
-    const timer = window.setTimeout(async () => {
-      setIsSearching(true);
-      setErrorMessage(null);
-      try {
-        const client = getSupabaseBrowserClient();
-        const rows = await listProvidersWithCounts(client, {
-          searchTerm: trimmed,
-          offerType,
-          category,
-          offerStatus,
-        });
-        if (seq !== requestSeq.current) return;
-        setProviders(rows);
-        setStatusAnnouncement(
-          trimmed
-            ? `Showing ${rows.length} provider${rows.length === 1 ? "" : "s"} matching "${trimmed}".`
-            : `Showing ${rows.length} provider${rows.length === 1 ? "" : "s"}.`,
-        );
-      } catch (err) {
-        if (seq !== requestSeq.current) return;
-        const message =
-          err instanceof Error ? err.message : "Failed to search providers.";
-        setErrorMessage(message);
-        setStatusAnnouncement(`Search error: ${message}`);
-      } finally {
-        if (seq === requestSeq.current) {
-          setIsSearching(false);
-        }
-      }
-    }, 250);
+    const timer = window.setTimeout(() => {
+      const rows = filterProviders(initialProviders, {
+        searchTerm: trimmed,
+        offerType,
+        category,
+        offerStatus,
+      });
+      setProviders(rows);
+      setStatusAnnouncement(
+        trimmed
+          ? `Showing ${rows.length} provider${rows.length === 1 ? "" : "s"} matching "${trimmed}".`
+          : `Showing ${rows.length} provider${rows.length === 1 ? "" : "s"}.`,
+      );
+    }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [query, offerType, category, offerStatus]);
+  }, [initialProviders, query, offerType, category, offerStatus]);
 
   function handleClear() {
     setQuery("");
@@ -257,23 +236,12 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <p role="status" aria-live="polite" className="min-h-4">
-            {isSearching
-              ? "Querying Supabase catalog..."
-              : statusAnnouncement ||
-                `Showing ${providers.length} verified provider${providers.length === 1 ? "" : "s"}.`}
+            {statusAnnouncement ||
+              `Showing ${providers.length} verified provider${providers.length === 1 ? "" : "s"}.`}
           </p>
           <span>Read-only catalog via Supabase anon client</span>
         </div>
       </div>
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
-        >
-          Unable to query providers: {errorMessage}
-        </div>
-      )}
 
       {providers.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/50 px-6 py-14 text-center">

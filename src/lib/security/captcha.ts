@@ -4,6 +4,7 @@ const TURNSTILE_VERIFY_URL =
 export interface CaptchaVerificationResult {
   ok: boolean;
   mode: "enforced" | "dev-bypass";
+  unavailable?: boolean;
   reason?: string;
 }
 
@@ -36,10 +37,13 @@ export async function verifyTurnstileToken(options: {
 
   if (!secretKey?.trim() || !siteKey?.trim()) {
     if (nodeEnv === "production") {
-      // Production deployments without Turnstile configured still require explicit
-      // bypass or configuration; allow dev/local `next start` unless secret is set,
-      // while reporting dev-bypass mode clearly.
-      return { ok: true, mode: "dev-bypass" };
+      return {
+        ok: false,
+        mode: "enforced",
+        unavailable: true,
+        reason:
+          "CAPTCHA verification is required in production but Turnstile environment variables are not configured.",
+      };
     }
     return { ok: true, mode: "dev-bypass" };
   }

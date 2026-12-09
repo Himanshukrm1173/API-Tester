@@ -183,6 +183,7 @@ test("DNS rebinding protection pins IP on first lookup, blocks smuggling/cookie 
 
   const { port } = server.address() as AddressInfo;
   const localUrl = `http://127.0.0.1:${port}/v1/test`;
+  const localhostUrl = `http://localhost:${port}/v1/test`;
 
   // 1. DNS rebinding: dnsLookup called ONCE per request; second lookup would return private IP if called
   let lookupCount = 0;
@@ -198,7 +199,7 @@ test("DNS rebinding protection pins IP on first lookup, blocks smuggling/cookie 
     input: {
       name: "Echo Check",
       method: "POST",
-      url: localUrl,
+      url: localhostUrl,
       authType: "bearer",
       authValue: DUMMY_CUSTOM_SECRET,
       body: '{"ping":1}',
@@ -207,6 +208,7 @@ test("DNS rebinding protection pins IP on first lookup, blocks smuggling/cookie 
     allowTestLocalhostHttp: true,
   });
   assert.equal(okRes.status, "PASS");
+  assert.equal(lookupCount, 1);
   assert.equal(okRes.responseHeaders["set-cookie"], "[REDACTED]");
   const serialized = JSON.stringify(okRes);
   assert.equal(serialized.includes(DUMMY_CUSTOM_SECRET), false);
