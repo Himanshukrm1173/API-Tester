@@ -46,6 +46,8 @@ function makeProvider(
     name: `Mock ${slug}`,
     base_url: baseUrl,
     allowed_hosts: [],
+    aliases: [],
+    category: [],
     auth_type: authType,
     auth_header_name: authHeaderName,
     docs_url: "https://example.com/docs",

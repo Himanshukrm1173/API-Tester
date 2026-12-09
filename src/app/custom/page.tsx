@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { CustomApiTester } from "@/components/custom-api-tester";
 
@@ -9,7 +10,28 @@ export const metadata: Metadata = {
     "Test any HTTPS API endpoint with strict SSRF protection, DNS pinning, cURL import, and key redaction.",
 };
 
-export default function CustomApiPage() {
+async function CustomApiTesterWithParams({
+  searchParams,
+}: {
+  searchParams: Promise<{ name?: string }>;
+}) {
+  const resolved = await searchParams;
+  const initialName =
+    typeof resolved?.name === "string" ? resolved.name : undefined;
+
+  return (
+    <CustomApiTester
+      turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null}
+      initialName={initialName}
+    />
+  );
+}
+
+export default function CustomApiPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ name?: string }>;
+}) {
   return (
     <div className="space-y-8">
       <nav aria-label="Breadcrumb">
@@ -22,9 +44,13 @@ export default function CustomApiPage() {
         </Link>
       </nav>
 
-      <CustomApiTester
-        turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null}
-      />
+      <Suspense
+        fallback={
+          <div className="h-96 animate-pulse rounded-xl border border-border bg-muted/30" />
+        }
+      >
+        <CustomApiTesterWithParams searchParams={searchParams} />
+      </Suspense>
     </div>
   );
 }

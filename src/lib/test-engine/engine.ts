@@ -814,10 +814,35 @@ async function executeEndpointAttempt(params: {
       params.prompt,
       params.model,
     );
-    const renderedTemplate = renderTemplateValue(
-      params.requestTemplate,
-      vars,
-    ) as Record<string, unknown>;
+    const renderedTemplate = {
+      ...(renderTemplateValue(params.requestTemplate, vars) as Record<
+        string,
+        unknown
+      >),
+    };
+
+    const customHeaders = renderedTemplate._headers;
+    if (
+      customHeaders &&
+      typeof customHeaders === "object" &&
+      !Array.isArray(customHeaders)
+    ) {
+      for (const [headerName, headerValue] of Object.entries(
+        customHeaders as Record<string, unknown>,
+      )) {
+        const lower = headerName.toLowerCase();
+        if (
+          typeof headerValue === "string" &&
+          lower !== "host" &&
+          lower !== "authorization" &&
+          lower !== "content-length" &&
+          lower !== "transfer-encoding"
+        ) {
+          headers[headerName] = headerValue;
+        }
+      }
+      delete renderedTemplate._headers;
+    }
 
     if (renderedTemplate.contentType === "multipart/form-data") {
       if (!params.asset) {

@@ -11,6 +11,7 @@ export const offerStatusSchema = z.enum([
   "conditional",
   "paid_only",
   "expired",
+  "closed",
   "unknown",
 ]);
 
@@ -40,6 +41,8 @@ export const providerSchema = z.object({
   id: z.string().uuid(),
   slug: z.string(),
   name: z.string(),
+  aliases: z.array(z.string()).default([]),
+  category: z.array(z.string()).default([]),
   base_url: z.string().url(),
   allowed_hosts: z.array(z.string()).default([]),
   auth_type: z.enum(["bearer", "api_key_header", "query_param", "none"]),

@@ -7,6 +7,7 @@ import {
   Info,
   KeyRound,
   MinusCircle,
+  XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { FreeOfferType, OfferStatus } from "@/lib/supabase/types";
@@ -83,6 +84,16 @@ export function OfferStatusBadge({ status }: { status: OfferStatus }) {
           <span>Offer: Expired</span>
         </Badge>
       );
+    case "closed":
+      return (
+        <Badge
+          variant="outline"
+          className="border-rose-600/35 bg-rose-500/10 text-rose-900 dark:border-rose-400/35 dark:text-rose-300"
+        >
+          <XCircle aria-hidden="true" />
+          <span>Offer: Closed</span>
+        </Badge>
+      );
     default:
       return (
         <Badge variant="secondary">
@@ -91,4 +102,21 @@ export function OfferStatusBadge({ status }: { status: OfferStatus }) {
         </Badge>
       );
   }
+}
+
+export function StaleVerificationBadge({
+  lastVerified,
+}: {
+  lastVerified: string;
+}) {
+  return (
+    <Badge
+      variant="outline"
+      title={`Last verified on ${lastVerified} (older than 90 days)`}
+      className="border-amber-600/40 bg-amber-500/15 text-amber-950 dark:border-amber-400/40 dark:text-amber-200"
+    >
+      <AlertTriangle aria-hidden="true" />
+      <span>Stale (&gt;90d)</span>
+    </Badge>
+  );
 }
