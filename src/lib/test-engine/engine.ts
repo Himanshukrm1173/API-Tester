@@ -369,6 +369,18 @@ export function evaluateSuccessRule(
     }
   }
 
+  if (Array.isArray(rule.jsonPathExistsAny)) {
+    const anyPaths = rule.jsonPathExistsAny.filter(
+      (p): p is string => typeof p === "string",
+    );
+    if (
+      anyPaths.length > 0 &&
+      !anyPaths.some((p) => isNonEmptyValue(readJsonPath(parsedJson, p)))
+    ) {
+      return false;
+    }
+  }
+
   if (
     rule.jsonPathEquals !== null &&
     typeof rule.jsonPathEquals === "object"
@@ -386,6 +398,7 @@ export function evaluateSuccessRule(
     !parsedJson &&
     (typeof rule.jsonHasNonEmptyArray === "string" ||
       typeof rule.jsonPathExists === "string" ||
+      Array.isArray(rule.jsonPathExistsAny) ||
       rule.jsonPathEquals)
   ) {
     return false;
@@ -1508,6 +1521,27 @@ export async function executeCapabilityTest(
       }
     }
 
+    const isTwoXx =
+      activeAttempt.httpStatus !== null &&
+      activeAttempt.httpStatus >= 200 &&
+      activeAttempt.httpStatus < 300;
+    const finishReason = isTwoXx
+      ? readJsonPath(activeAttempt.parsedJson, "choices[0].finish_reason")
+      : null;
+    const hasAnyChoiceText =
+      isTwoXx &&
+      (isNonEmptyValue(
+        readJsonPath(activeAttempt.parsedJson, "choices[0].message.content"),
+      ) ||
+        isNonEmptyValue(
+          readJsonPath(
+            activeAttempt.parsedJson,
+            "choices[0].message.reasoning_content",
+          ),
+        ));
+    const truncatedLengthWithOutput =
+      finishReason === "length" && hasAnyChoiceText;
+
     const rulePassed =
       activeAttempt.httpStatus !== null &&
       evaluateSuccessRule(
@@ -1517,11 +1551,19 @@ export async function executeCapabilityTest(
         activeAttempt.rawBytes.byteLength,
       );
 
+    const readableTwoXxDetail =
+      isTwoXx && !rulePassed && !truncatedLengthWithOutput
+        ? typeof finishReason === "string" && finishReason.trim().length > 0
+          ? `HTTP ${activeAttempt.httpStatus} but no usable output (content empty, finish_reason=${finishReason}).`
+          : `HTTP ${activeAttempt.httpStatus} but no usable output (response did not match expected schema).`
+        : providerDetail;
+
     let mapped = mapHttpStatusToResult({
       httpStatus: activeAttempt.httpStatus,
       timedOut: activeAttempt.timedOut,
       rulePassed,
-      providerDetail,
+      truncatedLengthWithOutput,
+      providerDetail: readableTwoXxDetail,
       fallbackUsedFrom: rulePassed ? fallbackUsedFrom : null,
     });
 
