@@ -251,7 +251,16 @@ export function CustomApiTester({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <header className="space-y-1.5">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          Custom API Mode
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Import a cURL command or compose a custom HTTPS request. Credentials stay in browser memory and are never stored.
+        </p>
+      </header>
+
       <section
         aria-labelledby="curl-import-heading"
         className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6"
@@ -363,7 +372,7 @@ export function CustomApiTester({
                 id="custom-method"
                 value={method}
                 onChange={(e) => setMethod(e.target.value as CustomHttpMethod)}
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <option value="GET">GET</option>
                 <option value="POST">POST</option>
@@ -384,7 +393,7 @@ export function CustomApiTester({
                 id="custom-auth-type"
                 value={authType}
                 onChange={(e) => setAuthType(e.target.value as CustomAuthType)}
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <option value="none">None</option>
                 <option value="bearer">Bearer Token</option>

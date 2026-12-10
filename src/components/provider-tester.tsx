@@ -697,7 +697,7 @@ export function ProviderTester({
             : "border-border bg-background/50 opacity-85"
         }`}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           <Checkbox
             id={checkboxId}
             disabled={!isEnabled || isRunning}
@@ -708,23 +708,23 @@ export function ProviderTester({
             aria-describedby={
               cap.confirmation_note ? `${checkboxId}-note` : undefined
             }
-            className="mt-1"
+            className="mt-1 shrink-0"
           />
-          <div className="space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <label
               htmlFor={checkboxId}
-              className={`block text-sm font-semibold text-foreground sm:text-base ${
+              className={`block break-words text-sm font-semibold text-foreground sm:text-base ${
                 isEnabled ? "cursor-pointer" : "cursor-not-allowed"
               }`}
             >
               {cap.label}
             </label>
 
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
               <span>key: {cap.key}</span>
               <span aria-hidden="true">&middot;</span>
               {cap.method && cap.path ? (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-foreground">
+                <span className="max-w-full break-all rounded bg-muted px-1.5 py-0.5 text-foreground">
                   {cap.method} {cap.host ? `https://${cap.host}` : ""}
                   {cap.path}
                 </span>
@@ -943,7 +943,7 @@ export function ProviderTester({
                 value={selectedPromptId}
                 onChange={(e) => handleSamplePromptChange(e.target.value)}
                 disabled={isRunning}
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-10 w-full truncate rounded-lg border border-input bg-background px-3 py-2 text-sm leading-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {groupedPrompts.map(([category, items]) => (
                   <optgroup key={category} label={category.toUpperCase()}>

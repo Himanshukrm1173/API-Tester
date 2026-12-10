@@ -127,11 +127,13 @@ async function ProviderDetailContent({
             <dt className="text-xs font-medium text-muted-foreground uppercase">
               Auth Mechanism
             </dt>
-            <dd className="font-mono text-xs sm:text-sm">
-              {provider.auth_type}
-              {provider.auth_header_name
-                ? ` (${provider.auth_header_name})`
-                : ""}
+            <dd className="min-w-0 break-words font-mono text-xs sm:text-sm">
+              <span>{provider.auth_type}</span>
+              {provider.auth_header_name && (
+                <span className="block text-muted-foreground sm:inline sm:ml-1">
+                  ({provider.auth_header_name})
+                </span>
+              )}
             </dd>
           </div>
           <div className="space-y-1">

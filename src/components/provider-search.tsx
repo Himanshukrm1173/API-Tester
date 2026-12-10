@@ -160,7 +160,7 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <SlidersHorizontal aria-hidden="true" className="size-3.5" />
                 Filters:
@@ -175,7 +175,7 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
                 onChange={(e) =>
                   setOfferType(e.target.value as FreeOfferType | "all")
                 }
-                className="min-h-9 rounded-md border border-input bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="h-10 w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium leading-normal text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
               >
                 {OFFER_TYPE_FILTERS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -191,7 +191,7 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
                 id={categoryFilterId}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="min-h-9 rounded-md border border-input bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="h-10 w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium leading-normal text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
               >
                 {CATEGORY_FILTERS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -209,7 +209,7 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
                 onChange={(e) =>
                   setOfferStatus(e.target.value as OfferStatus | "all")
                 }
-                className="min-h-9 rounded-md border border-input bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="h-10 w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium leading-normal text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
               >
                 {OFFER_STATUS_FILTERS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -224,7 +224,7 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
                   variant="ghost"
                   size="sm"
                   onClick={handleClear}
-                  className="h-9 px-2.5 text-xs"
+                  className="h-10 justify-start px-2.5 text-xs sm:justify-center"
                 >
                   <RotateCcw aria-hidden="true" className="mr-1 size-3.5" />
                   Reset
