@@ -104,18 +104,17 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
   }
 
   return (
-    <section aria-labelledby="catalog-heading" className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-6">
-        <div className="flex flex-col gap-1">
+    <section aria-labelledby="catalog-heading" className="space-y-5">
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="catalog-heading"
-            className="text-lg font-semibold tracking-tight"
+            className="text-base font-semibold tracking-tight"
           >
             Provider Directory
           </h2>
-          <p id={helpTextId} className="text-sm text-muted-foreground">
-            Search verified AI &amp; API providers by name, alias, category, or
-            free offer status.
+          <p id={helpTextId} className="text-xs text-muted-foreground">
+            Search by name, alias, category, or offer status
           </p>
         </div>
 

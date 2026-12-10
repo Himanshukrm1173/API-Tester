@@ -31,19 +31,22 @@ function CatalogSkeleton() {
 
 export default function HomePage() {
   return (
-    <div className="space-y-8">
-      <section className="space-y-3">
-        <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-          AI Provider Capability Catalog
-        </p>
-        <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-4xl">
-          Inspect verified API capabilities before testing your key
-        </h1>
-        <p className="max-w-2xl text-base leading-relaxed text-muted-foreground">
-          Browse doc-verified providers, check whether free API access is
-          offered separately from consumer or student subscriptions, or test any
-          custom HTTPS endpoint with zero key persistence.
-        </p>
+    <div className="space-y-6">
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1.5">
+          <h1 className="max-w-2xl text-2xl font-bold tracking-tight sm:text-3xl">
+            Test AI &amp; API keys without storing them
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            Pick a doc-verified provider below or test any HTTPS endpoint in Custom API mode.
+          </p>
+        </div>
+        <a
+          href="#catalog-heading"
+          className="inline-flex h-10 w-fit shrink-0 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          Browse {28} providers
+        </a>
       </section>
 
       <Suspense fallback={<CatalogSkeleton />}>

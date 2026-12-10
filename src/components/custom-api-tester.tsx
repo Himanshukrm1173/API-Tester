@@ -262,67 +262,63 @@ export function CustomApiTester({
       </header>
 
       <section
-        aria-labelledby="curl-import-heading"
-        className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6"
-      >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <Terminal aria-hidden="true" className="size-4 text-primary" />
-            <h2
-              id="curl-import-heading"
-              className="text-base font-semibold tracking-tight"
-            >
-              Import from cURL (Parsed Safely, Never Executed)
-            </h2>
-          </div>
-          <Badge variant="outline" className="w-fit gap-1.5">
-            <KeyRound aria-hidden="true" />
-            <span>HTTPS:443 &middot; DNS-pinned SSRF guard</span>
-          </Badge>
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="curl-paste-input" className="visually-hidden">
-            Paste cURL command
-          </label>
-          <textarea
-            id="curl-paste-input"
-            rows={3}
-            value={curlInput}
-            onChange={(e) => setCurlInput(e.target.value)}
-            placeholder={
-              'curl -X POST "https://api.example.com/v1/echo" -H "Authorization: Bearer YOUR_TOKEN" -d \'{"hello":"world"}\''
-            }
-            className="w-full rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleImportCurl}
-              disabled={!curlInput.trim()}
-            >
-              Import cURL
-            </Button>
-            {curlSuccess && (
-              <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                {curlSuccess}
-              </p>
-            )}
-            {curlError && (
-              <p role="alert" className="text-xs text-destructive">
-                {curlError}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section
         aria-labelledby="custom-form-heading"
         className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-6"
       >
+        <details className="group rounded-lg border border-border bg-muted/20">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 p-3.5 text-sm font-medium text-foreground select-none hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <span className="inline-flex items-center gap-2">
+              <Terminal aria-hidden="true" className="size-4 text-primary" />
+              <span>Import from cURL (Parsed Safely, Never Executed)</span>
+            </span>
+            <Badge variant="outline" className="w-fit gap-1.5 text-[11px]">
+              <KeyRound aria-hidden="true" className="size-3" />
+              <span>HTTPS:443 &middot; DNS-pinned SSRF guard</span>
+            </Badge>
+          </summary>
+
+          <div className="space-y-2 border-t border-border p-3.5">
+            <label htmlFor="curl-paste-input" className="visually-hidden">
+              Paste cURL command
+            </label>
+            <textarea
+              id="curl-paste-input"
+              rows={3}
+              value={curlInput}
+              onChange={(e) => setCurlInput(e.target.value)}
+              placeholder={
+                'curl -X POST "https://api.example.com/v1/echo" -H "Authorization: Bearer YOUR_TOKEN" -d \'{"hello":"world"}\''
+              }
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleImportCurl}
+                disabled={!curlInput.trim()}
+              >
+                Import cURL
+              </Button>
+              {curlSuccess && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="text-xs text-emerald-700 dark:text-emerald-400"
+                >
+                  {curlSuccess}
+                </p>
+              )}
+              {curlError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {curlError}
+                </p>
+              )}
+            </div>
+          </div>
+        </details>
+
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2
