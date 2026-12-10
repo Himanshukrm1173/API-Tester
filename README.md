@@ -1,5 +1,7 @@
 # API Key Tester
 
+**Live demo:** https://api-tester-navy.vercel.app
+
 A public, privacy-first web application to test AI and HTTP API keys against verified provider endpoints—without ever persisting API keys.
 
 ## What It Does
