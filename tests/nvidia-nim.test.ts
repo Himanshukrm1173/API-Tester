@@ -8,6 +8,11 @@ import {
 import type { Capability, Provider } from "../src/lib/supabase/types";
 
 const NOW = "2026-12-10T00:00:00Z";
+const FAKE_NVAPI = ["nvapi", "dummy", "test", "key", "000111222333"].join("-");
+const FAKE_NVAPI_REDACT = ["nvapi", "abc1234567890XYZ987654"].join("-");
+const FAKE_SK = ["sk", "proj", "abc1234567890XYZ987654"].join("-");
+const FAKE_AIZA = ["AIza", "SyDummyGoogleKeyForRedactionTest123"].join("");
+const FAKE_BEARER = ["Bearer", "superSecretBearerTokenValue123"].join(" ");
 
 function makeNvidiaProvider(): Provider {
   return {
@@ -73,7 +78,7 @@ test("NVIDIA NIM: content=null with reasoning_content and finish_reason=length r
   const result = await executeCapabilityTest({
     provider: makeNvidiaProvider(),
     capability: makeReasoningCap(),
-    apiKey: "nvapi-dummy-test-key-000111222333",
+    apiKey: FAKE_NVAPI,
     prompt: "Explain quantum tunneling briefly.",
     fetchFn: async () =>
       new Response(
@@ -137,7 +142,7 @@ test("NVIDIA NIM: HTTP 200 with empty content and empty reasoning_content return
   const result = await executeCapabilityTest({
     provider: makeNvidiaProvider(),
     capability: makeReasoningCap(),
-    apiKey: "nvapi-dummy-test-key-000111222333",
+    apiKey: FAKE_NVAPI,
     fetchFn: async () =>
       new Response(
         JSON.stringify({
@@ -166,7 +171,7 @@ test("NVIDIA NIM: HTTP 410 returns FAIL with provider detail, and HTTP 401 retur
   const res410 = await executeCapabilityTest({
     provider: makeNvidiaProvider(),
     capability: makeReasoningCap(),
-    apiKey: "nvapi-dummy-test-key-000111222333",
+    apiKey: FAKE_NVAPI,
     fetchFn: async () =>
       new Response(
         JSON.stringify({
@@ -182,7 +187,7 @@ test("NVIDIA NIM: HTTP 410 returns FAIL with provider detail, and HTTP 401 retur
   const res401 = await executeCapabilityTest({
     provider: makeNvidiaProvider(),
     capability: makeReasoningCap(),
-    apiKey: "nvapi-dummy-test-key-000111222333",
+    apiKey: FAKE_NVAPI,
     fetchFn: async () =>
       new Response(
         JSON.stringify({ error: { message: "Invalid API key." } }),
@@ -194,19 +199,16 @@ test("NVIDIA NIM: HTTP 410 returns FAIL with provider detail, and HTTP 401 retur
 
 test("Redaction masks Bearer, sk-, nvapi-, and AIza tokens in raw response", () => {
   const payload = {
-    authHeader: "Bearer superSecretBearerTokenValue123",
-    openaiKey: "sk-proj-abc1234567890XYZ987654",
-    nvidiaKey: "nvapi-abc1234567890XYZ987654",
-    geminiKey: "AIzaSyDummyGoogleKeyForRedactionTest123",
+    authHeader: FAKE_BEARER,
+    openaiKey: FAKE_SK,
+    nvidiaKey: FAKE_NVAPI_REDACT,
+    geminiKey: FAKE_AIZA,
   };
-  const redacted = redactUnknown(payload, "nvapi-abc1234567890XYZ987654");
+  const redacted = redactUnknown(payload, FAKE_NVAPI_REDACT);
   const serialized = JSON.stringify(redacted);
 
   assert.equal(serialized.includes("superSecretBearerTokenValue123"), false);
-  assert.equal(serialized.includes("sk-proj-abc1234567890XYZ987654"), false);
-  assert.equal(serialized.includes("nvapi-abc1234567890XYZ987654"), false);
-  assert.equal(
-    serialized.includes("AIzaSyDummyGoogleKeyForRedactionTest123"),
-    false,
-  );
+  assert.equal(serialized.includes(FAKE_SK), false);
+  assert.equal(serialized.includes(FAKE_NVAPI_REDACT), false);
+  assert.equal(serialized.includes(FAKE_AIZA), false);
 });

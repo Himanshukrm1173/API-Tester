@@ -1734,7 +1734,7 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
     asset_type: null,
     async_job: false,
     poll_path: null,
-    source_url: "https://build.nvidia.com/nvidia/nemotron-3.5-embed-1b",
+    source_url: "https://build.nvidia.com/models",
     confirmation_note: null,
   },
   {
