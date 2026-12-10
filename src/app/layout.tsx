@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ShieldCheck } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -31,8 +32,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/theme-init.js" />
+      </head>
       <body className="flex min-h-dvh flex-col bg-background text-foreground">
         <a
           href="#main-content"
@@ -76,9 +82,12 @@ export default function RootLayout({
               </nav>
             </div>
 
-            <div className="hidden items-center gap-1.5 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs text-muted-foreground md:inline-flex">
-              <ShieldCheck aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>No keys stored &middot; Zero key logging</span>
+            <div className="flex items-center gap-2">
+              <div className="hidden items-center gap-1.5 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs text-muted-foreground md:inline-flex">
+                <ShieldCheck aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>No keys stored &middot; Zero key logging</span>
+              </div>
+              <ThemeToggle />
             </div>
           </div>
         </header>
