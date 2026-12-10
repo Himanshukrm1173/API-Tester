@@ -563,6 +563,7 @@ interface OpenAiCompatConfig {
   embeddingsPath?: string | null;
   embeddingsModel?: string;
   embeddingsSourceUrl?: string;
+  maxTokens?: number;
 }
 
 function openAiCompatibleCapabilities(
@@ -593,7 +594,7 @@ function openAiCompatibleCapabilities(
       request_template: {
         model: "{{model}}",
         messages: [{ role: "user", content: "{{prompt}}" }],
-        max_tokens: 150,
+        max_tokens: cfg.maxTokens ?? 150,
       },
       success_rule: {
         status: [200],
@@ -1624,12 +1625,15 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
     request_template: {
       model: "{{model}}",
       messages: [{ role: "user", content: "{{prompt}}" }],
-      max_tokens: 150,
+      max_tokens: 1024,
       stream: false,
     },
     success_rule: {
       status: [200],
-      jsonPathExists: "choices[0].message.content",
+      jsonPathExistsAny: [
+        "choices[0].message.content",
+        "choices[0].message.reasoning_content",
+      ],
     },
     cost_warning: false,
     asset_type: null,
@@ -1653,12 +1657,15 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
       model: "{{model}}",
       reasoning_effort: "low",
       messages: [{ role: "user", content: "{{prompt}}" }],
-      max_tokens: 250,
+      max_tokens: 2048,
       stream: false,
     },
     success_rule: {
       status: [200],
-      jsonPathExists: "choices[0].message.content",
+      jsonPathExistsAny: [
+        "choices[0].message.content",
+        "choices[0].message.reasoning_content",
+      ],
     },
     cost_warning: false,
     asset_type: null,
@@ -1716,18 +1723,19 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
     method: "POST",
     path: "/v1/embeddings",
     request_template: {
-      model: "nvidia/nv-embedqa-e5-v5",
+      model: "nvidia/llama-3.2-nv-embedqa-1b-v2",
       input: ["{{prompt}}"],
       input_type: "query",
       encoding_format: "float",
+      truncate: "NONE",
     },
-    success_rule: { status: [200], jsonHasNonEmptyArray: "data" },
+    success_rule: { status: [200], jsonHasNonEmptyArray: "data[0].embedding" },
     cost_warning: false,
     asset_type: null,
     async_job: false,
     poll_path: null,
     source_url:
-      "https://docs.api.nvidia.com/nim/reference/nvidia-nv-embedqa-e5-v5-infer",
+      "https://docs.api.nvidia.com/nim/reference/nvidia-llama-3_2-nv-embedqa-1b-v2-infer",
     confirmation_note: null,
   },
   {

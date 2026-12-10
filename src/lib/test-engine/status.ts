@@ -12,6 +12,7 @@ export interface StatusMappingInput {
   httpStatus: number | null;
   timedOut?: boolean;
   rulePassed?: boolean;
+  truncatedLengthWithOutput?: boolean;
   providerDetail?: string | null;
   fallbackUsedFrom?: string | null;
 }
@@ -24,8 +25,14 @@ export interface StatusMappingOutput {
 export function mapHttpStatusToResult(
   input: StatusMappingInput,
 ): StatusMappingOutput {
-  const { httpStatus, timedOut, rulePassed, providerDetail, fallbackUsedFrom } =
-    input;
+  const {
+    httpStatus,
+    timedOut,
+    rulePassed,
+    truncatedLengthWithOutput,
+    providerDetail,
+    fallbackUsedFrom,
+  } = input;
 
   if (timedOut) {
     return {
@@ -71,6 +78,13 @@ export function mapHttpStatusToResult(
   }
 
   if (httpStatus !== null && httpStatus >= 200 && httpStatus < 300) {
+    if (truncatedLengthWithOutput) {
+      return {
+        status: "PASS",
+        reason:
+          "Key works. Model hit the token limit before finishing; raise max_tokens for full output.",
+      };
+    }
     if (rulePassed) {
       return {
         status: "PASS",
