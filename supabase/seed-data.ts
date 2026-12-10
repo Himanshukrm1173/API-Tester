@@ -1723,7 +1723,7 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
     method: "POST",
     path: "/v1/embeddings",
     request_template: {
-      model: "nvidia/llama-3.2-nv-embedqa-1b-v2",
+      model: "nvidia/nemotron-3.5-embed-1b",
       input: ["{{prompt}}"],
       input_type: "query",
       encoding_format: "float",
@@ -1734,8 +1734,7 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
     asset_type: null,
     async_job: false,
     poll_path: null,
-    source_url:
-      "https://docs.api.nvidia.com/nim/reference/nvidia-llama-3_2-nv-embedqa-1b-v2-infer",
+    source_url: "https://build.nvidia.com/nvidia/nemotron-3.5-embed-1b",
     confirmation_note: null,
   },
   {
