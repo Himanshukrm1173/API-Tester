@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
   Ban,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
   Coins,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -257,9 +259,17 @@ export function ProviderTester({
   const [showCostConfirm, setShowCostConfirm] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string>("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [copiedErrorKey, setCopiedErrorKey] = useState<string | null>(null);
 
   const cancelRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cancelRef.current = true;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const enabledCapabilities = useMemo(
     () =>
@@ -267,11 +277,6 @@ export function ProviderTester({
         (cap) =>
           PHASE4_ENABLED_KEYS.has(cap.key) && Boolean(cap.method && cap.path),
       ),
-    [capabilities],
-  );
-
-  const freeishCapabilities = useMemo(
-    () => capabilities.filter((cap) => !cap.cost_warning),
     [capabilities],
   );
 
@@ -672,6 +677,49 @@ export function ProviderTester({
   const canSubmit =
     apiKey.trim().length > 0 && selectedKeys.length > 0 && !isRunning;
 
+  const groupedCapabilities = useMemo(() => {
+    const order = ["Text", "Vision", "Audio", "Generation", "Utilities"] as const;
+    const buckets = new Map<string, Capability[]>(order.map((name) => [name, []]));
+    for (const cap of capabilities) {
+      let group: (typeof order)[number] = "Utilities";
+      if (cap.key === "text" || cap.key === "reasoning" || cap.key === "embeddings") {
+        group = "Text";
+      } else if (cap.key === "vision" || cap.key === "video_understanding") {
+        group = "Vision";
+      } else if (cap.key === "stt" || cap.key === "tts") {
+        group = "Audio";
+      } else if (cap.key === "image_generation" || cap.key === "video_generation") {
+        group = "Generation";
+      }
+      buckets.get(group)!.push(cap);
+    }
+    return order
+      .map((name) => ({ name, items: buckets.get(name) ?? [] }))
+      .filter((group) => group.items.length > 0);
+  }, [capabilities]);
+
+  const handleCopyError = async (result: ClientTestResult) => {
+    const payload = [
+      `Capability: ${result.capability}`,
+      `Status: ${result.status} (HTTP ${result.httpStatus ?? "—"})`,
+      `Reason: ${result.reason}`,
+      result.rawResponseRedacted
+        ? `Raw: ${JSON.stringify(result.rawResponseRedacted)}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopiedErrorKey(result.capability);
+      window.setTimeout(() => {
+        setCopiedErrorKey((prev) => (prev === result.capability ? null : prev));
+      }, 2000);
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+    }
+  };
+
   const renderCapabilityRow = (cap: Capability) => {
     const checkboxId = `cap-${cap.key}`;
     const needsConfirmation = !cap.method || !cap.path;
@@ -689,7 +737,7 @@ export function ProviderTester({
     return (
       <div
         key={cap.id}
-        className={`flex flex-col gap-3 rounded-lg border p-4 transition-colors sm:flex-row sm:items-start sm:justify-between ${
+        className={`flex flex-col gap-2.5 rounded-lg border p-3.5 transition-colors sm:flex-row sm:items-start sm:justify-between ${
           isEnabled
             ? isChecked
               ? "border-primary/45 bg-primary/5"
@@ -708,63 +756,22 @@ export function ProviderTester({
             aria-describedby={
               cap.confirmation_note ? `${checkboxId}-note` : undefined
             }
-            className="mt-1 shrink-0"
+            className="mt-0.5 shrink-0"
           />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <label
-              htmlFor={checkboxId}
-              className={`block break-words text-sm font-semibold text-foreground sm:text-base ${
-                isEnabled ? "cursor-pointer" : "cursor-not-allowed"
-              }`}
-            >
-              {cap.label}
-            </label>
-
-            <div className="flex min-w-0 flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
-              <span>key: {cap.key}</span>
-              <span aria-hidden="true">&middot;</span>
-              {cap.method && cap.path ? (
-                <span className="max-w-full break-all rounded bg-muted px-1.5 py-0.5 text-foreground">
-                  {cap.method} {cap.host ? `https://${cap.host}` : ""}
-                  {cap.path}
-                </span>
-              ) : (
-                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-900 dark:text-amber-300">
-                  endpoint: null (needs confirmation)
-                </span>
-              )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                htmlFor={checkboxId}
+                className={`break-words text-sm font-semibold text-foreground ${
+                  isEnabled ? "cursor-pointer" : "cursor-not-allowed"
+                }`}
+              >
+                {cap.label}
+              </label>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {cap.key}
+              </span>
             </div>
-
-            {defaultModel && (
-              <p className="font-mono text-xs text-muted-foreground">
-                Default model: {defaultModel}
-              </p>
-            )}
-
-            {cap.fallback_endpoints && cap.fallback_endpoints.length > 0 && (
-              <p className="font-mono text-xs text-muted-foreground">
-                404 fallback:{" "}
-                {cap.fallback_endpoints
-                  .map((fb) => `${fb.method} ${fb.path}`)
-                  .join(", ")}
-              </p>
-            )}
-
-            {cap.async_job && cap.poll_path && (
-              <p className="font-mono text-xs text-muted-foreground">
-                Poll path: {cap.poll_path}
-              </p>
-            )}
-
-            {matchedAsset && (
-              <p className="font-mono text-xs text-muted-foreground">
-                Sample input: {matchedAsset.displayName} ({matchedAsset.type}
-                {matchedAsset.durationSec !== null
-                  ? `, ${matchedAsset.durationSec}s`
-                  : ""}
-                )
-              </p>
-            )}
 
             {cap.confirmation_note && (
               <p
@@ -774,6 +781,49 @@ export function ProviderTester({
                 {cap.confirmation_note}
               </p>
             )}
+
+            <details className="group text-xs text-muted-foreground">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-3.5 transition-transform group-open:rotate-180"
+                />
+                <span>Endpoint &amp; model details</span>
+              </summary>
+              <div className="mt-2 space-y-1 rounded-md border border-border/70 bg-muted/25 p-2.5 font-mono text-[11px]">
+                {cap.method && cap.path ? (
+                  <p className="break-all text-foreground">
+                    {cap.method} {cap.host ? `https://${cap.host}` : ""}
+                    {cap.path}
+                  </p>
+                ) : (
+                  <p className="text-amber-900 dark:text-amber-300">
+                    endpoint: null (needs confirmation)
+                  </p>
+                )}
+                {defaultModel && <p>Default model: {defaultModel}</p>}
+                {cap.fallback_endpoints && cap.fallback_endpoints.length > 0 && (
+                  <p className="break-all">
+                    404 fallback:{" "}
+                    {cap.fallback_endpoints
+                      .map((fb) => `${fb.method} ${fb.path}`)
+                      .join(", ")}
+                  </p>
+                )}
+                {cap.async_job && cap.poll_path && (
+                  <p className="break-all">Poll path: {cap.poll_path}</p>
+                )}
+                {matchedAsset && (
+                  <p>
+                    Sample input: {matchedAsset.displayName} ({matchedAsset.type}
+                    {matchedAsset.durationSec !== null
+                      ? `, ${matchedAsset.durationSec}s`
+                      : ""}
+                    )
+                  </p>
+                )}
+              </div>
+            </details>
           </div>
         </div>
 
@@ -855,11 +905,10 @@ export function ProviderTester({
               id="test-runner-heading"
               className="text-lg font-semibold tracking-tight"
             >
-              Test Capabilities (Free-ish &amp; Costly/Async)
+              1. Paste API Key &amp; Configure Prompt
             </h2>
             <p className="text-sm text-muted-foreground">
-              Nothing runs unless you tick it. Costly tests require explicit
-              confirmation and use the cheapest documented model/size.
+              Nothing runs unless you tick capabilities below. Keys stay in memory only.
             </p>
           </div>
           <Badge variant="outline" className="w-fit gap-1.5 py-1">
@@ -987,22 +1036,16 @@ export function ProviderTester({
           </div>
 
           {relevantAssets.length > 0 && (
-            <section
-              aria-labelledby="sample-assets-heading"
-              className="space-y-3 rounded-lg border border-border bg-muted/20 p-4"
-            >
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3
-                    id="sample-assets-heading"
-                    className="text-sm font-semibold text-foreground"
-                  >
-                    Server-Loaded Sample Assets (Vision, Audio &amp; Video)
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Served from private Supabase Storage on test execution;
-                    preview inputs before running.
-                  </p>
+            <details className="group rounded-lg border border-border bg-muted/20">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 p-3.5 text-sm font-medium text-foreground select-none hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <div className="flex items-center gap-2">
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
+                  />
+                  <span>
+                    Preview Server Sample Assets ({relevantAssets.length})
+                  </span>
                 </div>
                 <Badge
                   variant="outline"
@@ -1011,9 +1054,9 @@ export function ProviderTester({
                   <Coins aria-hidden="true" />
                   <span>File-input tests may use paid quota</span>
                 </Badge>
-              </div>
+              </summary>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 border-t border-border p-4 md:grid-cols-3">
                 {relevantAssets.map((asset) => (
                   <div
                     key={asset.type}
@@ -1040,7 +1083,9 @@ export function ProviderTester({
                         <img
                           src="/api/assets/image"
                           alt={asset.description}
-                          className="max-h-36 w-auto rounded-md border border-border bg-black object-contain"
+                          width={320}
+                          height={180}
+                          className="aspect-video max-h-36 w-full rounded-md border border-border bg-black object-contain"
                         />
                         <p className="text-xs leading-relaxed text-muted-foreground">
                           {asset.description}
@@ -1074,7 +1119,7 @@ export function ProviderTester({
                           playsInline
                           src="/api/assets/video"
                           aria-label={`Play ${asset.displayName}`}
-                          className="max-h-36 w-full rounded-md border border-border bg-black"
+                          className="aspect-video max-h-36 w-full rounded-md border border-border bg-black"
                         >
                           Your browser does not support video playback.
                         </video>
@@ -1086,15 +1131,15 @@ export function ProviderTester({
                   </div>
                 ))}
               </div>
-            </section>
+            </details>
           )}
 
           <Separator />
 
-          <fieldset className="space-y-3" disabled={isRunning}>
+          <fieldset className="space-y-4" disabled={isRunning}>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <legend className="text-sm font-semibold text-foreground">
-                Free-ish Capabilities ({freeishCapabilities.length})
+              <legend className="text-base font-semibold text-foreground">
+                2. Pick Capabilities ({capabilities.length})
               </legend>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1105,7 +1150,7 @@ export function ProviderTester({
                   onClick={handleSelectFreeishChecks}
                   disabled={isRunning}
                 >
-                  Select free-ish checks
+                  Select all free-ish
                 </Button>
                 {selectedKeys.length > 0 && (
                   <Button
@@ -1115,43 +1160,51 @@ export function ProviderTester({
                     onClick={handleClearSelection}
                     disabled={isRunning}
                   >
-                    Clear selection
+                    Clear ({selectedKeys.length})
                   </Button>
                 )}
               </div>
             </div>
 
-            {freeishCapabilities.map(renderCapabilityRow)}
+            {costlyCapabilities.length > 0 && !turnstileSiteKey && (
+              <p
+                role="note"
+                className="rounded-lg border border-amber-600/25 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground"
+              >
+                Dev-mode notice: Cloudflare Turnstile CAPTCHA is skipped in
+                local dev because <code>TURNSTILE_*</code> env vars are unset.
+              </p>
+            )}
+
+            <div className="space-y-3">
+              {groupedCapabilities.map((group) => (
+                <details
+                  key={group.name}
+                  open
+                  className="group rounded-lg border border-border bg-muted/15"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 text-sm font-semibold text-foreground select-none hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    <span>
+                      {group.name} ({group.items.length})
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
+                    />
+                  </summary>
+                  <div className="space-y-2.5 border-t border-border p-3">
+                    {group.items.map(renderCapabilityRow)}
+                  </div>
+                </details>
+              ))}
+            </div>
           </fieldset>
 
-          {costlyCapabilities.length > 0 && (
-            <fieldset
-              className="space-y-3 rounded-lg border border-amber-600/30 bg-amber-500/5 p-4"
-              disabled={isRunning}
-            >
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                <legend className="text-sm font-semibold text-amber-950 dark:text-amber-200">
-                  Costly Capabilities — May Cost Money ({costlyCapabilities.length})
-                </legend>
-                <span className="text-xs text-amber-900 dark:text-amber-300">
-                  Rate limit: 5 costly tests / hour / IP &middot; Never
-                  selected by default
-                </span>
-              </div>
-
-              {!turnstileSiteKey && (
-                <p
-                  role="note"
-                  className="rounded border border-amber-600/25 bg-background/80 px-3 py-2 text-xs text-muted-foreground"
-                >
-                  Dev-mode notice: Cloudflare Turnstile CAPTCHA is skipped in
-                  local dev because <code>TURNSTILE_*</code> env vars are unset.
-                </p>
-              )}
-
-              {costlyCapabilities.map(renderCapabilityRow)}
-            </fieldset>
-          )}
+          <div className="space-y-2 pt-1">
+            <h3 className="text-sm font-semibold text-foreground">
+              3. Run Selected Tests
+            </h3>
+          </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-3">
@@ -1210,6 +1263,30 @@ export function ProviderTester({
                 <span>Download report</span>
               </Button>
             )}
+          </div>
+
+          <div className="sticky bottom-3 z-30 flex items-center justify-between gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm sm:hidden">
+            <span className="text-xs font-medium text-foreground">
+              {selectedKeys.length} selected
+            </span>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!canSubmit}
+              className="min-h-10 gap-1.5 px-4"
+            >
+              {isRunning ? (
+                <>
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                  <span>Running...</span>
+                </>
+              ) : (
+                <>
+                  <Play aria-hidden="true" className="size-4" />
+                  <span>Run ({selectedKeys.length})</span>
+                </>
+              )}
+            </Button>
           </div>
         </form>
 
@@ -1342,7 +1419,7 @@ export function ProviderTester({
                 id="results-heading"
                 className="text-lg font-semibold tracking-tight"
               >
-                Test Results ({orderedResults.length})
+                4. Test Results ({orderedResults.length})
               </h2>
               <p className="text-sm text-muted-foreground">
                 Live redacted responses from {provider.name}. Keys and
@@ -1387,8 +1464,36 @@ export function ProviderTester({
                     <Badge variant="secondary" className="font-mono">
                       {result.latencyMs} ms
                     </Badge>
+                    {result.status !== "PASS" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleCopyError(result)}
+                        aria-label={`Copy error details for ${result.capability}`}
+                        className="h-7 gap-1 px-2 text-xs"
+                      >
+                        {copiedErrorKey === result.capability ? (
+                          <>
+                            <Check aria-hidden="true" className="size-3.5 text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy aria-hidden="true" className="size-3.5" />
+                            <span>Copy error</span>
+                          </>
+                        )}
+                      </Button>
+                    )}
                   </div>
                 </div>
+
+                {result.httpStatus !== null && result.httpStatus >= 500 && (
+                  <p className="rounded-md border border-amber-600/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:border-amber-400/30 dark:text-amber-200">
+                    Provider error, not an issue with your key or this app.
+                  </p>
+                )}
 
                 <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
                   <div className="rounded-md bg-muted/40 px-3 py-2">
