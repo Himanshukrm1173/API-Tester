@@ -1625,7 +1625,7 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
     request_template: {
       model: "{{model}}",
       messages: [{ role: "user", content: "{{prompt}}" }],
-      max_tokens: 1024,
+      max_tokens: 256,
       stream: false,
     },
     success_rule: {
@@ -1657,7 +1657,7 @@ export const CAPABILITIES_SEED: CapabilitySeed[] = [
       model: "{{model}}",
       reasoning_effort: "low",
       messages: [{ role: "user", content: "{{prompt}}" }],
-      max_tokens: 2048,
+      max_tokens: 512,
       stream: false,
     },
     success_rule: {

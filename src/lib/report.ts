@@ -9,6 +9,32 @@ export interface ProviderReportMediaItem {
     mime: string;
     byteLength: number;
   } | null;
+  rawResponseRedacted?: unknown;
+}
+
+export function compactNumericArraysForExport(
+  value: unknown,
+  maxLength = 32,
+): unknown {
+  if (Array.isArray(value)) {
+    if (
+      value.length > maxLength &&
+      value.every((item) => typeof item === "number")
+    ) {
+      return `[${value.length} numbers omitted]`;
+    }
+    return value.map((item) => compactNumericArraysForExport(item, maxLength));
+  }
+
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = compactNumericArraysForExport(v, maxLength);
+    }
+    return out;
+  }
+
+  return value;
 }
 
 export function buildProviderReport<T extends ProviderReportMediaItem>(
@@ -16,13 +42,18 @@ export function buildProviderReport<T extends ProviderReportMediaItem>(
   orderedResults: T[],
   exportedAt: string = new Date().toISOString(),
 ) {
-  // Strip any generated media data URLs so exported JSON contains zero keys and zero media
-  const sanitizedResults = orderedResults.map(({ mediaPreview, ...rest }) => ({
-    ...rest,
-    mediaSummary: mediaPreview
-      ? { mime: mediaPreview.mime, byteLength: mediaPreview.byteLength }
-      : null,
-  }));
+  // Strip any generated media data URLs and compact large numeric vectors for export
+  const sanitizedResults = orderedResults.map(
+    ({ mediaPreview, rawResponseRedacted, ...rest }) => ({
+      ...rest,
+      ...(rawResponseRedacted !== undefined
+        ? { rawResponseRedacted: compactNumericArraysForExport(rawResponseRedacted) }
+        : {}),
+      mediaSummary: mediaPreview
+        ? { mime: mediaPreview.mime, byteLength: mediaPreview.byteLength }
+        : null,
+    }),
+  );
 
   return {
     exportedAt,
@@ -39,6 +70,23 @@ export function buildCustomReport<T>(
   result: T,
   exportedAt: string = new Date().toISOString(),
 ) {
+  if (
+    result !== null &&
+    typeof result === "object" &&
+    "rawResponseRedacted" in result
+  ) {
+    const record = result as Record<string, unknown>;
+    return {
+      exportedAt,
+      result: {
+        ...record,
+        rawResponseRedacted: compactNumericArraysForExport(
+          record.rawResponseRedacted,
+        ),
+      },
+    };
+  }
+
   return {
     exportedAt,
     result,

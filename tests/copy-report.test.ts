@@ -130,3 +130,77 @@ test("Copy report: UI components share report builder, disable Copy when empty, 
   assert.ok(customSrc.includes("disabled={!result}"));
   assert.ok(customSrc.includes('aria-live="polite"'));
 });
+
+test("Copy report: shrinks numeric arrays >32 items in exported reports while keeping <=32 arrays intact", () => {
+  const largeEmbedding = Array.from({ length: 2048 }, (_, idx) => idx * 0.001);
+  const shortArray32 = Array.from({ length: 32 }, (_, idx) => idx);
+  const provider = {
+    slug: "nvidia-nim",
+    name: "NVIDIA NIM",
+    base_url: "https://integrate.api.nvidia.com",
+  };
+  const results = [
+    {
+      capability: "embeddings",
+      status: "PASS",
+      httpStatus: 200,
+      latencyMs: 98,
+      modelUsed: "nvidia/nemotron-3.5-embed-1b",
+      endpointUsed: "https://integrate.api.nvidia.com/v1/embeddings",
+      preview: "Embedding vector returned (2048 dimensions).",
+      reason: "Embeddings verified (2048 numeric dimensions).",
+      rawResponseRedacted: {
+        data: [{ embedding: largeEmbedding, short: shortArray32 }],
+      },
+      mediaPreview: null,
+    },
+  ];
+
+  const rawJsonLength = JSON.stringify(results).length;
+  const fixedTs = "2026-12-10T14:00:00.000Z";
+  const forDownload = buildProviderReport(provider, results, fixedTs);
+  const forCopy = buildProviderReport(provider, results, fixedTs);
+
+  assert.deepEqual(forCopy, forDownload);
+  const serialized = serializeReport(forCopy);
+  assert.ok(serialized.includes("[2048 numbers omitted]"));
+  assert.ok(
+    serialized.length < rawJsonLength / 5,
+    `Expected compacted report (${serialized.length}) to be far smaller than raw (${rawJsonLength})`,
+  );
+
+  const parsed = JSON.parse(serialized) as {
+    results: Array<{
+      rawResponseRedacted: { data: Array<{ embedding: string; short: number[] }> };
+    }>;
+  };
+  assert.equal(
+    parsed.results[0]?.rawResponseRedacted.data[0]?.embedding,
+    "[2048 numbers omitted]",
+  );
+  assert.deepEqual(
+    parsed.results[0]?.rawResponseRedacted.data[0]?.short,
+    shortArray32,
+  );
+  // Original in-memory UI object must not be mutated
+  assert.equal(Array.isArray(results[0]!.rawResponseRedacted.data[0]!.embedding), true);
+
+  // Custom report also compacts large numeric arrays
+  const customReport = buildCustomReport(
+    {
+      status: "PASS",
+      rawResponseRedacted: { vector: largeEmbedding, short: [1, 2, 3] },
+    },
+    fixedTs,
+  );
+  assert.equal(
+    (customReport.result as { rawResponseRedacted: { vector: string } })
+      .rawResponseRedacted.vector,
+    "[2048 numbers omitted]",
+  );
+  assert.deepEqual(
+    (customReport.result as { rawResponseRedacted: { short: number[] } })
+      .rawResponseRedacted.short,
+    [1, 2, 3],
+  );
+});
