@@ -26,6 +26,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
+  isTurnstileSubmitBlocked,
+  TURNSTILE_VERIFY_PROMPT,
+  TurnstileWidget,
+} from "@/components/turnstile-widget";
+import {
   type CustomAuthType,
   type CustomHttpMethod,
   parseCurlCommand,
@@ -142,6 +147,7 @@ export function CustomApiTester({
   const [queryParams, setQueryParams] = useState<KeyValueRow[]>([]);
   const [body, setBody] = useState("");
   const [captchaToken, setCaptchaToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const [isRunning, setIsRunning] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -218,6 +224,10 @@ export function CustomApiTester({
       setRequestError("Network error while executing custom request.");
     } finally {
       setIsRunning(false);
+      if (turnstileSiteKey) {
+        setCaptchaToken("");
+        setTurnstileResetKey((prev) => prev + 1);
+      }
     }
   };
 
@@ -610,19 +620,19 @@ export function CustomApiTester({
           </div>
 
           {turnstileSiteKey && (
-            <div className="space-y-1.5">
-              <label
-                htmlFor="custom-turnstile"
-                className="block text-xs font-medium text-foreground"
-              >
-                Turnstile CAPTCHA Token
-              </label>
-              <Input
-                id="custom-turnstile"
-                value={captchaToken}
-                onChange={(e) => setCaptchaToken(e.target.value)}
-                placeholder="Complete Turnstile challenge..."
+            <div className="space-y-2">
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                onToken={setCaptchaToken}
+                onExpire={() => setCaptchaToken("")}
+                onError={() => setCaptchaToken("")}
+                resetKey={turnstileResetKey}
               />
+              {isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken) && (
+                <p className="text-xs text-muted-foreground">
+                  {TURNSTILE_VERIFY_PROMPT}
+                </p>
+              )}
             </div>
           )}
 
@@ -630,7 +640,11 @@ export function CustomApiTester({
             <Button
               type="submit"
               size="lg"
-              disabled={isRunning || !url.trim()}
+              disabled={
+                isRunning ||
+                !url.trim() ||
+                isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken)
+              }
               className="min-h-11 gap-2 px-5"
             >
               {isRunning ? (

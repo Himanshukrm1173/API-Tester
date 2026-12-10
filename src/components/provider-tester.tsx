@@ -30,6 +30,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import {
+  isTurnstileSubmitBlocked,
+  TURNSTILE_VERIFY_PROMPT,
+  TurnstileWidget,
+} from "@/components/turnstile-widget";
 import type {
   Capability,
   Provider,
@@ -251,6 +256,7 @@ export function ProviderTester({
   const [statusAnnouncement, setStatusAnnouncement] = useState<string>("");
   const [showCostConfirm, setShowCostConfirm] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string>("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const cancelRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -597,6 +603,10 @@ export function ProviderTester({
     setIsRunning(false);
     setIsPollingAsync(false);
     setRunningKeys([]);
+    if (captchaToken) {
+      setCaptchaToken("");
+      setTurnstileResetKey((prev) => prev + 1);
+    }
     setStatusAnnouncement(
       `Finished ${completedCount} of ${keysToRun.length} test${keysToRun.length === 1 ? "" : "s"}.`,
     );
@@ -1257,19 +1267,19 @@ export function ProviderTester({
               </ul>
 
               {turnstileSiteKey ? (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="turnstile-token-input"
-                    className="block text-xs font-medium text-foreground"
-                  >
-                    Turnstile CAPTCHA Token
-                  </label>
-                  <Input
-                    id="turnstile-token-input"
-                    value={captchaToken}
-                    onChange={(e) => setCaptchaToken(e.target.value)}
-                    placeholder="Complete Turnstile verification..."
+                <div className="space-y-2">
+                  <TurnstileWidget
+                    siteKey={turnstileSiteKey}
+                    onToken={setCaptchaToken}
+                    onExpire={() => setCaptchaToken("")}
+                    onError={() => setCaptchaToken("")}
+                    resetKey={turnstileResetKey}
                   />
+                  {isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken) && (
+                    <p className="text-xs text-muted-foreground">
+                      {TURNSTILE_VERIFY_PROMPT}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">
@@ -1282,12 +1292,19 @@ export function ProviderTester({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setShowCostConfirm(false)}
+                  onClick={() => {
+                    setShowCostConfirm(false);
+                    setCaptchaToken("");
+                  }}
                 >
                   Cancel
                 </Button>
                 <Button
                   type="button"
+                  disabled={isTurnstileSubmitBlocked(
+                    turnstileSiteKey,
+                    captchaToken,
+                  )}
                   onClick={handleConfirmCostlyRun}
                   className="gap-2"
                 >

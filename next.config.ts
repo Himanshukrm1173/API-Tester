@@ -14,7 +14,12 @@ function buildCspHeader(): string {
       })()
     : "";
 
-  const connectSources = ["'self'", "https://*.supabase.co", supabaseOrigin]
+  const connectSources = [
+    "'self'",
+    "https://*.supabase.co",
+    supabaseOrigin,
+    "https://challenges.cloudflare.com",
+  ]
     .filter(Boolean)
     .join(" ");
 

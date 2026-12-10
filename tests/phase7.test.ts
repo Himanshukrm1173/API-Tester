@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import nextConfig from "../next.config";
 import { GET as getHealth } from "../src/app/api/health/route";
+import {
+  isTurnstileSubmitBlocked,
+  TURNSTILE_VERIFY_PROMPT,
+} from "../src/components/turnstile-widget";
 import { handleCustomPost } from "../src/lib/custom/route-handler";
 import { verifyTurnstileToken } from "../src/lib/security/captcha";
 import { validateStartupEnv } from "../src/lib/security/env";
@@ -436,4 +442,134 @@ test("Phase 7: /api/test/status enforces cross-origin 403, rate-limit 429, malfo
     },
   );
   assert.equal(notFound.status, 404);
+});
+
+test("Phase 7 Turnstile: UI submit guard, prompt, token reset wiring, and server 400 error-code handling", async () => {
+  // 1. UI button disabled / missing token blocked state
+  assert.equal(isTurnstileSubmitBlocked("1x00000000000000000000AA", ""), true);
+  assert.equal(
+    isTurnstileSubmitBlocked("1x00000000000000000000AA", "   "),
+    true,
+  );
+  assert.equal(
+    isTurnstileSubmitBlocked("1x00000000000000000000AA", "valid-tok"),
+    false,
+  );
+  assert.equal(isTurnstileSubmitBlocked(null, ""), false);
+  assert.equal(
+    TURNSTILE_VERIFY_PROMPT,
+    "Complete the Cloudflare verification above to continue.",
+  );
+
+  // 2. Verify client components use TurnstileWidget, reset token after submit, and never reference TURNSTILE_SECRET_KEY
+  for (const rel of [
+    "src/components/turnstile-widget.tsx",
+    "src/components/provider-tester.tsx",
+    "src/components/custom-api-tester.tsx",
+  ]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    assert.equal(
+      src.includes("TURNSTILE_SECRET_KEY"),
+      false,
+      `${rel} must never reference TURNSTILE_SECRET_KEY`,
+    );
+    if (rel !== "src/components/turnstile-widget.tsx") {
+      assert.ok(src.includes("TurnstileWidget"), `${rel} must render TurnstileWidget`);
+      assert.ok(
+        src.includes("isTurnstileSubmitBlocked"),
+        `${rel} must disable submit when token missing`,
+      );
+      assert.ok(
+        src.includes("setTurnstileResetKey"),
+        `${rel} must reset Turnstile widget after submit`,
+      );
+    }
+  }
+
+  // 3. CSP connect-src allows https://challenges.cloudflare.com
+  const rules = await nextConfig.headers!();
+  const globalRule = rules.find((r) => r.source === "/(.*)")!;
+  const csp =
+    globalRule.headers.find((h) => h.key === "Content-Security-Policy")
+      ?.value ?? "";
+  assert.ok(
+    /connect-src[^;]*https:\/\/challenges\.cloudflare\.com/.test(csp),
+    "CSP connect-src must include https://challenges.cloudflare.com",
+  );
+
+  // 4. Server returns 400 with clear messages for missing/invalid Turnstile tokens (never exposing secret/token)
+  const secretDummy = "DUMMY_TURNSTILE_SECRET_999";
+  const tokenDummy = "DUMMY_TURNSTILE_TOKEN_888";
+
+  const missingRes = await verifyTurnstileToken({
+    token: "",
+    ip: "198.51.100.10",
+    secretKey: secretDummy,
+    siteKey: "1x00000000000000000000AA",
+    nodeEnv: "production",
+  });
+  assert.equal(missingRes.ok, false);
+  assert.equal(missingRes.unavailable, undefined);
+
+  const dupRes = await verifyTurnstileToken({
+    token: tokenDummy,
+    ip: "198.51.100.10",
+    secretKey: secretDummy,
+    siteKey: "1x00000000000000000000AA",
+    nodeEnv: "production",
+    fetchFn: async () =>
+      new Response(
+        JSON.stringify({
+          success: false,
+          "error-codes": ["timeout-or-duplicate"],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+  });
+  assert.equal(dupRes.ok, false);
+  assert.match(dupRes.reason ?? "", /expired or was already used/i);
+  assert.equal((dupRes.reason ?? "").includes(secretDummy), false);
+  assert.equal((dupRes.reason ?? "").includes(tokenDummy), false);
+
+  const provider = makeProvider();
+  const costlyCap = makeCapability(true);
+  const routeMissingRes = await handleTestPost(
+    new Request("http://localhost:3000/api/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        providerSlug: provider.slug,
+        capabilityKey: costlyCap.key,
+        apiKey: "dummy-phase7-key-123456",
+      }),
+    }),
+    {
+      loadCatalogBySlug: async () => ({
+        provider,
+        capabilities: [costlyCap],
+      }),
+      checkRateLimit: async () => ({
+        allowed: true,
+        limit: 30,
+        remaining: 29,
+        retryAfterSeconds: 0,
+        backend: "memory",
+      }),
+      checkCostlyRateLimit: async () => ({
+        allowed: true,
+        limit: 5,
+        remaining: 4,
+        retryAfterSeconds: 0,
+        backend: "upstash",
+      }),
+      verifyCaptcha: (opts) =>
+        verifyTurnstileToken({
+          ...opts,
+          secretKey: secretDummy,
+          siteKey: "1x00000000000000000000AA",
+          nodeEnv: "production",
+        }),
+    },
+  );
+  assert.equal(routeMissingRes.status, 400);
 });

@@ -81,15 +81,38 @@ export async function verifyTurnstileToken(options: {
       };
     }
 
-    const payload = (await response.json()) as { success?: unknown };
+    const payload = (await response.json()) as {
+      success?: unknown;
+      "error-codes"?: unknown;
+    };
     if (payload.success === true) {
       return { ok: true, mode: "enforced" };
+    }
+
+    const errorCodes = Array.isArray(payload["error-codes"])
+      ? payload["error-codes"].filter(
+          (code): code is string => typeof code === "string",
+        )
+      : [];
+
+    if (errorCodes.length > 0) {
+      // Log only Cloudflare error-codes; never log tokens or secret keys.
+      console.warn("[security] Turnstile verification failed:", errorCodes);
+    }
+
+    let reason = "CAPTCHA verification failed. Please complete the challenge again.";
+    if (errorCodes.includes("timeout-or-duplicate")) {
+      reason =
+        "CAPTCHA token expired or was already used. Please complete the challenge again.";
+    } else if (errorCodes.includes("invalid-input-response")) {
+      reason =
+        "Invalid CAPTCHA verification response. Please complete the challenge again.";
     }
 
     return {
       ok: false,
       mode: "enforced",
-      reason: "CAPTCHA verification failed. Please complete the challenge again.",
+      reason,
     };
   } catch {
     return {
