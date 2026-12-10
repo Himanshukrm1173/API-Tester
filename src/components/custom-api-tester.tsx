@@ -6,9 +6,11 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Ban,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -30,6 +32,11 @@ import {
   TURNSTILE_VERIFY_PROMPT,
   TurnstileWidget,
 } from "@/components/turnstile-widget";
+import {
+  buildCustomReport,
+  copyTextToClipboard,
+  serializeReport,
+} from "@/lib/report";
 import {
   type CustomAuthType,
   type CustomHttpMethod,
@@ -152,6 +159,9 @@ export function CustomApiTester({
   const [isRunning, setIsRunning] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [result, setResult] = useState<CustomApiResult | null>(null);
+  const [copyReportStatus, setCopyReportStatus] = useState<
+    "idle" | "copied" | "error"
+  >("idle");
 
   const handleImportCurl = () => {
     setCurlError(null);
@@ -233,11 +243,8 @@ export function CustomApiTester({
 
   const handleDownloadReport = () => {
     if (!result) return;
-    const reportPayload = {
-      exportedAt: new Date().toISOString(),
-      result,
-    };
-    const blob = new Blob([JSON.stringify(reportPayload, null, 2)], {
+    const reportPayload = buildCustomReport(result);
+    const blob = new Blob([serializeReport(reportPayload)], {
       type: "application/json",
     });
     const objectUrl = URL.createObjectURL(blob);
@@ -248,6 +255,16 @@ export function CustomApiTester({
     link.click();
     link.remove();
     URL.revokeObjectURL(objectUrl);
+  };
+
+  const handleCopyReport = async () => {
+    if (!result) return;
+    const reportPayload = buildCustomReport(result);
+    const copied = await copyTextToClipboard(serializeReport(reportPayload));
+    setCopyReportStatus(copied ? "copied" : "error");
+    window.setTimeout(() => {
+      setCopyReportStatus("idle");
+    }, 2000);
   };
 
   return (
@@ -666,16 +683,50 @@ export function CustomApiTester({
             </Button>
 
             {result && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                onClick={handleDownloadReport}
-                className="min-h-11 gap-2"
-              >
-                <Download aria-hidden="true" />
-                <span>Download JSON report</span>
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={!result}
+                  onClick={handleCopyReport}
+                  className="min-h-11 gap-2"
+                >
+                  {copyReportStatus === "copied" ? (
+                    <>
+                      <Check aria-hidden="true" className="text-emerald-600" />
+                      <span>Copied!</span>
+                    </>
+                  ) : copyReportStatus === "error" ? (
+                    <>
+                      <AlertCircle aria-hidden="true" className="text-destructive" />
+                      <span>Copy failed</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy aria-hidden="true" />
+                      <span>Copy report</span>
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={handleDownloadReport}
+                  className="min-h-11 gap-2"
+                >
+                  <Download aria-hidden="true" />
+                  <span>Download JSON report</span>
+                </Button>
+                <span className="visually-hidden" role="status" aria-live="polite">
+                  {copyReportStatus === "copied"
+                    ? "Report copied to clipboard."
+                    : copyReportStatus === "error"
+                      ? "Failed to copy report."
+                      : ""}
+                </span>
+              </div>
             )}
           </div>
         </form>

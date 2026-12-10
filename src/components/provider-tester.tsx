@@ -37,6 +37,11 @@ import {
   TURNSTILE_VERIFY_PROMPT,
   TurnstileWidget,
 } from "@/components/turnstile-widget";
+import {
+  buildProviderReport,
+  copyTextToClipboard,
+  serializeReport,
+} from "@/lib/report";
 import type {
   Capability,
   Provider,
@@ -260,6 +265,9 @@ export function ProviderTester({
   const [captchaToken, setCaptchaToken] = useState<string>("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [copiedErrorKey, setCopiedErrorKey] = useState<string | null>(null);
+  const [copyReportStatus, setCopyReportStatus] = useState<
+    "idle" | "copied" | "error"
+  >("idle");
 
   const cancelRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -637,27 +645,8 @@ export function ProviderTester({
   const handleDownloadReport = () => {
     if (orderedResults.length === 0) return;
 
-    // Strip any generated media data URLs so exported JSON contains zero keys and zero media
-    const sanitizedResults = orderedResults.map(
-      ({ mediaPreview, ...rest }) => ({
-        ...rest,
-        mediaSummary: mediaPreview
-          ? { mime: mediaPreview.mime, byteLength: mediaPreview.byteLength }
-          : null,
-      }),
-    );
-
-    const reportPayload = {
-      exportedAt: new Date().toISOString(),
-      provider: {
-        slug: provider.slug,
-        name: provider.name,
-        base_url: provider.base_url,
-      },
-      results: sanitizedResults,
-    };
-
-    const blob = new Blob([JSON.stringify(reportPayload, null, 2)], {
+    const reportPayload = buildProviderReport(provider, orderedResults);
+    const blob = new Blob([serializeReport(reportPayload)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -668,6 +657,17 @@ export function ProviderTester({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  };
+
+  const handleCopyReport = async () => {
+    if (orderedResults.length === 0) return;
+
+    const reportPayload = buildProviderReport(provider, orderedResults);
+    const copied = await copyTextToClipboard(serializeReport(reportPayload));
+    setCopyReportStatus(copied ? "copied" : "error");
+    window.setTimeout(() => {
+      setCopyReportStatus("idle");
+    }, 2000);
   };
 
   const labelByKey = useMemo(() => {
@@ -1252,16 +1252,43 @@ export function ProviderTester({
             </div>
 
             {orderedResults.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                onClick={handleDownloadReport}
-                className="min-h-11 gap-2"
-              >
-                <Download aria-hidden="true" />
-                <span>Download report</span>
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={orderedResults.length === 0}
+                  onClick={handleCopyReport}
+                  className="min-h-11 gap-2"
+                >
+                  {copyReportStatus === "copied" ? (
+                    <>
+                      <Check aria-hidden="true" className="text-emerald-600" />
+                      <span>Copied!</span>
+                    </>
+                  ) : copyReportStatus === "error" ? (
+                    <>
+                      <AlertCircle aria-hidden="true" className="text-destructive" />
+                      <span>Copy failed</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy aria-hidden="true" />
+                      <span>Copy report</span>
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={handleDownloadReport}
+                  className="min-h-11 gap-2"
+                >
+                  <Download aria-hidden="true" />
+                  <span>Download report</span>
+                </Button>
+              </div>
             )}
           </div>
 
@@ -1427,16 +1454,50 @@ export function ProviderTester({
               </p>
             </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadReport}
-              className="w-fit gap-1.5"
-            >
-              <Download aria-hidden="true" />
-              <span>Download JSON report</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={orderedResults.length === 0}
+                onClick={handleCopyReport}
+                className="w-fit gap-1.5"
+              >
+                {copyReportStatus === "copied" ? (
+                  <>
+                    <Check aria-hidden="true" className="text-emerald-600" />
+                    <span>Copied!</span>
+                  </>
+                ) : copyReportStatus === "error" ? (
+                  <>
+                    <AlertCircle aria-hidden="true" className="text-destructive" />
+                    <span>Copy failed</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy aria-hidden="true" />
+                    <span>Copy report</span>
+                  </>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadReport}
+                className="w-fit gap-1.5"
+              >
+                <Download aria-hidden="true" />
+                <span>Download JSON report</span>
+              </Button>
+              <span className="visually-hidden" role="status" aria-live="polite">
+                {copyReportStatus === "copied"
+                  ? "Report copied to clipboard."
+                  : copyReportStatus === "error"
+                    ? "Failed to copy report."
+                    : ""}
+              </span>
+            </div>
           </div>
 
           <div className="space-y-4">
