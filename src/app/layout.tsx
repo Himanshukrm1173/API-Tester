@@ -49,7 +49,7 @@ export default function RootLayout({
 
         <header className="border-b border-border bg-card/80 backdrop-blur-sm">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
-            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-4">
               <Link
                 href="/"
                 className="inline-flex shrink-0 items-center gap-2 rounded-md font-semibold tracking-tight text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
@@ -60,22 +60,22 @@ export default function RootLayout({
                 <span className="hidden xs:inline sm:inline">API Key Tester</span>
               </Link>
 
-              <nav aria-label="Main navigation" className="flex items-center gap-1">
+              <nav aria-label="Main navigation" className="flex items-center gap-0.5 sm:gap-1">
                 <Link
                   href="/"
-                  className="whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2.5"
+                  className="whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2.5 sm:text-sm"
                 >
                   Providers
                 </Link>
                 <Link
                   href="/custom"
-                  className="whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2.5"
+                  className="whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2.5 sm:text-sm"
                 >
                   Custom API
                 </Link>
                 <Link
                   href="/privacy"
-                  className="whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2.5"
+                  className="whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2.5 sm:text-sm"
                 >
                   Privacy
                 </Link>

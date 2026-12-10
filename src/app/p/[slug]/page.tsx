@@ -77,14 +77,14 @@ async function ProviderDetailContent({
         className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-7"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <h1
               id="provider-title"
               className="text-2xl font-bold tracking-tight sm:text-3xl"
             >
               {provider.name}
             </h1>
-            <p className="font-mono text-xs text-muted-foreground sm:text-sm">
+            <p className="break-all font-mono text-xs text-muted-foreground sm:text-sm">
               {provider.base_url}
             </p>
           </div>
