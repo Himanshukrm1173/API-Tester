@@ -151,3 +151,35 @@
     scroll-behavior: auto !important;
   }
 }
+/* Keep narrow forms usable with a software keyboard and long API values. */
+@media (max-width: 639px) {
+  main :is(fieldset, details, section, form, input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  main :is(input:not([type="checkbox"]), select, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  :is(button:not([role="checkbox"]), nav a, summary) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  main :is(button:not([role="checkbox"]), summary) {
+    max-width: 100%;
+    white-space: normal;
+    height: auto;
+  }
+  main :is(p, dd, label, legend, code, h2, h3, span) {
+    overflow-wrap: anywhere;
+  }
+  main label[for^="cap-"] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  main pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

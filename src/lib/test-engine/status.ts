@@ -62,9 +62,7 @@ export function mapHttpStatusToResult(
   if (httpStatus === 429) {
     return {
       status: "RATE_LIMITED",
-      reason: providerDetail
-        ? `Key is valid but throttled (${providerDetail}).`
-        : "Key is valid but throttled (HTTP 429).",
+      reason: "Rate limited (HTTP 429). Key validity is unconfirmed.",
     };
   }
 

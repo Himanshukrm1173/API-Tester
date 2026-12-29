@@ -1,3 +1,5 @@
+import { sensitiveField } from "../security/credentials";
+
 export type CustomHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type CustomAuthType = "none" | "bearer" | "api_key_header" | "query_param";
 
@@ -183,8 +185,8 @@ export function parseCurlCommand(rawInput: string): ParsedCurlCommand {
       const key = rawHeader.slice(0, colonIdx).trim();
       const value = rawHeader.slice(colonIdx + 1).trim();
 
-      if (key.toLowerCase() === "authorization" && authType === "none") {
-        if (/^bearer\s+/i.test(value)) {
+      if (sensitiveField(key) && authType === "none") {
+        if (key.toLowerCase() === "authorization" && /^bearer\s+/i.test(value)) {
           authType = "bearer";
           authHeaderName = "Authorization";
           authValue = value.replace(/^bearer\s+/i, "").trim();
@@ -260,9 +262,18 @@ export function parseCurlCommand(rawInput: string): ParsedCurlCommand {
     throw new Error("Invalid URL inside cURL command.");
   }
 
+  if (parsedUrl.username || parsedUrl.password) {
+    throw new Error("Use the auth fields instead of embedding credentials in URLs.");
+  }
   const queryParams: Array<{ key: string; value: string }> = [];
   parsedUrl.searchParams.forEach((value, key) => {
-    queryParams.push({ key, value });
+    if (sensitiveField(key) && authType === "none" && parsedUrl.searchParams.getAll(key).length === 1) {
+      authType = "query_param";
+      authHeaderName = key;
+      authValue = value;
+    } else {
+      queryParams.push({ key, value });
+    }
   });
 
   // Strip query params from base URL field so they live cleanly in queryParams

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { collectSecrets, sensitiveField } from "@/lib/security/credentials";
+import { useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -156,6 +157,9 @@ export function CustomApiTester({
   const [captchaToken, setCaptchaToken] = useState("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
+  const busy = useRef(false);
+  const missingVerification = !turnstileSiteKey?.trim() && process.env.NODE_ENV === "production";
+  const urlWarning = authType === "query_param" || url.includes("?") || queryParams.length > 0;
   const [isRunning, setIsRunning] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [result, setResult] = useState<CustomApiResult | null>(null);
@@ -168,6 +172,10 @@ export function CustomApiTester({
     setCurlSuccess(null);
     try {
       const parsed = parseCurlCommand(curlInput);
+      setCurlInput("");
+      setShowAuthValue(false);
+      setResult(null);
+      setRequestError(null);
       setMethod(parsed.method);
       setUrl(parsed.url);
       setAuthType(parsed.authType);
@@ -179,16 +187,27 @@ export function CustomApiTester({
       setCurlSuccess(
         `Imported ${parsed.method} request from cURL (${parsed.headers.length} extra header${parsed.headers.length === 1 ? "" : "s"}, ${parsed.queryParams.length} query param${parsed.queryParams.length === 1 ? "" : "s"}).`,
       );
-    } catch (err) {
-      setCurlError(
-        err instanceof Error ? err.message : "Failed to parse cURL command.",
-      );
+    } catch {
+      setCurlError("Could not import cURL. Check the URL, headers and supported flags.");
     }
   };
 
   const handleRunRequest = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isRunning) return;
+    if (busy.current || missingVerification ||
+        isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken)) return;
+    let target: URL;
+    try {
+      target = new URL(url.trim());
+      if (target.protocol !== "https:" || target.username || target.password || target.port) throw new Error();
+    } catch {
+      setRequestError("Use an HTTPS URL on port 443 without embedded credentials.");
+      return;
+    }
+    if (!window.confirm(`Send ${method} to ${target.origin}? This may incur charges or change data.` +
+        (urlWarning ? " Query values can be recorded in destination logs." : ""))) return;
+    busy.current = true;
+    setResult(null);
 
     setIsRunning(true);
     setRequestError(null);
@@ -203,12 +222,13 @@ export function CustomApiTester({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          costConfirmed: true,
           name: name.trim() || "Custom API Request",
           method,
           url: url.trim(),
           authType,
           authHeaderName: authHeaderName.trim() || undefined,
-          authValue: authValue.trim() || undefined,
+          authValue: authType === "none" ? undefined : authValue.trim() || undefined,
           headers: filteredHeaders,
           queryParams: filteredQueryParams,
           body: method === "GET" ? undefined : body || undefined,
@@ -233,6 +253,7 @@ export function CustomApiTester({
     } catch {
       setRequestError("Network error while executing custom request.");
     } finally {
+      busy.current = false;
       setIsRunning(false);
       if (turnstileSiteKey) {
         setCaptchaToken("");
@@ -244,7 +265,7 @@ export function CustomApiTester({
   const handleDownloadReport = () => {
     if (!result) return;
     const reportPayload = buildCustomReport(result);
-    const blob = new Blob([serializeReport(reportPayload)], {
+    const blob = new Blob([serializeReport(reportPayload, collectSecrets({ authValue, headers, queryParams, url, body }))], {
       type: "application/json",
     });
     const objectUrl = URL.createObjectURL(blob);
@@ -260,7 +281,7 @@ export function CustomApiTester({
   const handleCopyReport = async () => {
     if (!result) return;
     const reportPayload = buildCustomReport(result);
-    const copied = await copyTextToClipboard(serializeReport(reportPayload));
+    const copied = await copyTextToClipboard(serializeReport(reportPayload, collectSecrets({ authValue, headers, queryParams, url, body })));
     setCopyReportStatus(copied ? "copied" : "error");
     window.setTimeout(() => {
       setCopyReportStatus("idle");
@@ -274,7 +295,7 @@ export function CustomApiTester({
           Custom API Mode
         </h1>
         <p className="text-sm text-muted-foreground">
-          Import a cURL command or compose a custom HTTPS request. Credentials stay in browser memory and are never stored.
+          Import a cURL command or compose a custom HTTPS request. Our server forwards credentials to the destination you choose. Use a disposable test key.
         </p>
       </header>
 
@@ -300,6 +321,7 @@ export function CustomApiTester({
             </label>
             <textarea
               id="curl-paste-input"
+              autoComplete="off" spellCheck={false}
               rows={3}
               value={curlInput}
               onChange={(e) => setCurlInput(e.target.value)}
@@ -314,7 +336,7 @@ export function CustomApiTester({
                 variant="outline"
                 size="sm"
                 onClick={handleImportCurl}
-                disabled={!curlInput.trim()}
+                disabled={isRunning || !curlInput.trim()}
               >
                 Import cURL
               </Button>
@@ -351,7 +373,7 @@ export function CustomApiTester({
           </div>
           {!turnstileSiteKey && (
             <Badge variant="secondary" className="w-fit text-xs">
-              Dev mode: Turnstile skipped locally
+              {missingVerification ? "Verification unavailable. Try again later." : "Local development only. Verification disabled."}
             </Badge>
           )}
         </div>
@@ -405,7 +427,13 @@ export function CustomApiTester({
               <select
                 id="custom-auth-type"
                 value={authType}
-                onChange={(e) => setAuthType(e.target.value as CustomAuthType)}
+                onChange={(e) => {
+                  const next = e.target.value as CustomAuthType;
+                  setAuthType(next);
+                  setAuthValue("");
+                  setShowAuthValue(false);
+                  setAuthHeaderName(next === "query_param" ? "api_key" : next === "api_key_header" ? "x-api-key" : "Authorization");
+                }}
                 className="h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <option value="none">None</option>
@@ -434,6 +462,11 @@ export function CustomApiTester({
             />
           </div>
 
+          {urlWarning && (
+            <p role="note" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+              Query values travel in the destination URL and may be logged. Prefer header authentication.
+            </p>
+          )}
           {authType !== "none" && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {authType !== "bearer" && (
@@ -465,7 +498,7 @@ export function CustomApiTester({
                   htmlFor="custom-auth-value"
                   className="block text-sm font-medium text-foreground"
                 >
-                  Auth Value (Browser Memory Only)
+                  Auth value
                 </label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -520,7 +553,7 @@ export function CustomApiTester({
                 </Button>
               </div>
               {headers.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2">
+                <div key={idx} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-sm:[&>input:first-child]:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                   <Input
                     aria-label={`Header ${idx + 1} name`}
                     placeholder="Header-Name"
@@ -537,6 +570,9 @@ export function CustomApiTester({
                   <Input
                     aria-label={`Header ${idx + 1} value`}
                     placeholder="Value"
+                    type={sensitiveField(row.key) ? "password" : "text"}
+                    spellCheck={false}
+                    autoComplete="off"
                     value={row.value}
                     onChange={(e) =>
                       setHeaders((prev) =>
@@ -580,7 +616,7 @@ export function CustomApiTester({
                 </Button>
               </div>
               {queryParams.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2">
+                <div key={idx} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-sm:[&>input:first-child]:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                   <Input
                     aria-label={`Query param ${idx + 1} name`}
                     placeholder="param"
@@ -597,6 +633,9 @@ export function CustomApiTester({
                   <Input
                     aria-label={`Query param ${idx + 1} value`}
                     placeholder="value"
+                    type={sensitiveField(row.key) ? "password" : "text"}
+                    spellCheck={false}
+                    autoComplete="off"
                     value={row.value}
                     onChange={(e) =>
                       setQueryParams((prev) =>
@@ -644,11 +683,11 @@ export function CustomApiTester({
           {turnstileSiteKey && (
             <div className="space-y-2">
               <TurnstileWidget
+                key={turnstileResetKey}
                 siteKey={turnstileSiteKey}
                 onToken={setCaptchaToken}
                 onExpire={() => setCaptchaToken("")}
                 onError={() => setCaptchaToken("")}
-                resetKey={turnstileResetKey}
               />
               {isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken) && (
                 <p className="text-xs text-muted-foreground">
@@ -664,6 +703,7 @@ export function CustomApiTester({
               size="lg"
               disabled={
                 isRunning ||
+                missingVerification ||
                 !url.trim() ||
                 isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken)
               }

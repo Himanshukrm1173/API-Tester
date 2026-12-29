@@ -35,19 +35,8 @@ export const DEFAULT_TEST_PROMPT =
   "Reply in one short sentence confirming you received this test prompt.";
 export const DEFAULT_VISION_PROMPT = "Describe this image in one sentence.";
 
-export const PHASE4_ENABLED_CAPABILITY_KEYS = [
-  "list_models",
-  "text",
-  "reasoning",
-  "vision",
-  "stt",
-  "embeddings",
-  "translation",
-  "image_generation",
-  "tts",
-  "video_generation",
-  "video_understanding",
-] as const;
+import { PHASE4_ENABLED_CAPABILITY_KEYS } from "./policy";
+export { PHASE4_ENABLED_CAPABILITY_KEYS };
 
 export const PHASE3_ENABLED_CAPABILITY_KEYS = PHASE4_ENABLED_CAPABILITY_KEYS;
 export const PHASE2_TEXT_CAPABILITY_KEYS = PHASE4_ENABLED_CAPABILITY_KEYS;
@@ -62,6 +51,7 @@ export const testRequestSchema = z
     apiKey: z.string().trim().min(1, "API key is required.").max(512),
     prompt: z.string().max(2000).optional(),
     model: z.string().trim().max(200).optional(),
+    costConfirmed: z.boolean().optional(),
     captchaToken: z.string().max(4096).optional(),
   })
   .strict();

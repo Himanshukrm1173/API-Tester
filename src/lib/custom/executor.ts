@@ -1,3 +1,4 @@
+import { collectSecrets, sensitiveField } from "@/lib/security/credentials";
 import http from "node:http";
 import https from "node:https";
 import { z } from "zod";
@@ -55,6 +56,7 @@ export const customRequestSchema = z
       .max(25)
       .optional(),
     body: z.string().max(CUSTOM_MAX_REQUEST_BODY_BYTES).optional(),
+    costConfirmed: z.boolean().optional(),
     captchaToken: z.string().max(4096).optional(),
   })
   .strict();
@@ -109,18 +111,18 @@ function hasHeaderCaseInsensitive(
 }
 function redactResponseHeaders(
   headers: http.IncomingHttpHeaders,
-  authValue: string,
+  secrets: string[],
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, rawVal] of Object.entries(headers)) {
     if (rawVal === undefined) continue;
     const lower = key.toLowerCase();
-    if (SENSITIVE_RESPONSE_HEADERS.has(lower)) {
+    if (sensitiveField(lower) || SENSITIVE_RESPONSE_HEADERS.has(lower) || lower === "location") {
       out[key] = "[REDACTED]";
       continue;
     }
     const strVal = Array.isArray(rawVal) ? rawVal.join(", ") : rawVal;
-    out[key] = redactSecret(strVal, authValue);
+    out[redactSecret(key, "", secrets)] = redactSecret(strVal, "", secrets);
   }
   return out;
 }
@@ -367,10 +369,19 @@ export async function executeCustomRequest(
   });
 
   const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
-  const safeResponseHeaders = redactResponseHeaders(
-    rawResult.headers,
-    authValue,
-  );
+  const raw = rawResult.rawText.trim();
+  let parsedJson: unknown;
+  let malformedJson = false;
+  if (raw) {
+    try { parsedJson = JSON.parse(raw); }
+    catch {
+      malformedJson = raw.startsWith("{") || raw.startsWith("[") || /json/i.test(rawResult.headers["content-type"] ?? "");
+    }
+  }
+  // Never preview fragments of JSON that could split a credential across the byte cap.
+  const secrets = collectSecrets(input, parsedJson);
+  const clean = (text: string) => redactSecret(text, "", secrets);
+  const safeResponseHeaders = redactResponseHeaders(rawResult.headers, secrets);
 
   // Redirect handling: never auto-follow; validate target Location
   let redirectLocation: string | null = null;
@@ -389,7 +400,8 @@ export async function executeCustomRequest(
           dnsLookup,
           allowTestLocalhostHttp,
         });
-        redirectLocation = redactSecret(resolved, authValue);
+        const target = new URL(resolved);
+        redirectLocation = clean(target.origin + target.pathname);
       } catch {
         redirectBlocked = true;
         redirectLocation = null;
@@ -397,7 +409,7 @@ export async function executeCustomRequest(
     }
 
     return {
-      name: displayName,
+      name: clean(displayName),
       method: input.method,
       targetOrigin: pinnedTarget.url.origin,
       status: "FAIL",
@@ -415,15 +427,6 @@ export async function executeCustomRequest(
     };
   }
 
-  let parsedJson: unknown = null;
-  if (rawResult.rawText.trim()) {
-    try {
-      parsedJson = JSON.parse(rawResult.rawText) as unknown;
-    } catch {
-      parsedJson = null;
-    }
-  }
-
   const rulePassed =
     rawResult.httpStatus !== null &&
     rawResult.httpStatus >= 200 &&
@@ -436,25 +439,23 @@ export async function executeCustomRequest(
     providerDetail: rawResult.transportError,
   });
 
-  const safeRawBody =
-    parsedJson !== null
-      ? redactUnknown(parsedJson, authValue)
-      : rawResult.rawText
-        ? redactSecret(rawResult.rawText, authValue)
-        : null;
-
-  const preview = rawResult.rawText
-    ? truncatePreview(redactSecret(rawResult.rawText, authValue))
-    : "";
+  const safeRawBody = malformedJson || rawResult.truncated
+    ? "[Response omitted: incomplete or invalid data]"
+    : parsedJson !== undefined
+      ? redactUnknown(parsedJson, "", secrets)
+      : raw ? clean(rawResult.rawText) : null;
+  const preview = safeRawBody == null ? "" : truncatePreview(
+    typeof safeRawBody === "string" ? safeRawBody : JSON.stringify(safeRawBody),
+  );
 
   return {
-    name: displayName,
+    name: clean(displayName),
     method: input.method,
     targetOrigin: pinnedTarget.url.origin,
     status: mapped.status,
     httpStatus: rawResult.httpStatus,
     latencyMs,
-    reason: redactSecret(mapped.reason, authValue),
+    reason: clean(mapped.reason),
     preview,
     responseHeaders: safeResponseHeaders,
     rawBodyRedacted: safeRawBody,

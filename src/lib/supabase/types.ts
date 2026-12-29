@@ -129,4 +129,5 @@ export type PublicSampleAsset = z.infer<typeof publicSampleAssetSchema>;
 
 export interface ProviderWithCapabilityCount extends Provider {
   capability_count: number;
+  selectable_count?: number;
 }

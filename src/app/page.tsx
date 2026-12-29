@@ -45,7 +45,7 @@ export default function HomePage() {
           href="#catalog-heading"
           className="inline-flex h-10 w-fit shrink-0 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          Browse {28} providers
+          Browse providers
         </a>
       </section>
 

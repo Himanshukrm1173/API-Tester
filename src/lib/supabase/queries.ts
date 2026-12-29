@@ -1,3 +1,4 @@
+import { selectable } from "../test-engine/policy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   capabilitySchema,
@@ -151,7 +152,7 @@ export async function listProvidersWithCounts(
 
   const { data, error } = await client
     .from("providers")
-    .select(`${PROVIDER_SELECT}, capabilities(count)`)
+    .select(`${PROVIDER_SELECT}, capabilities(key,method,path)`)
     .order("name", { ascending: true });
 
   if (error) {
@@ -160,15 +161,11 @@ export async function listProvidersWithCounts(
 
   const all = (data ?? []).map((row) => {
     const parsed = providerSchema.parse(row);
-    const capRel = (row as { capabilities?: Array<{ count: number }> })
-      .capabilities;
-    const count =
-      Array.isArray(capRel) && capRel.length > 0
-        ? Number(capRel[0]?.count ?? 0)
-        : 0;
+    const entries = row.capabilities ?? [];
     return {
       ...parsed,
-      capability_count: count,
+      capability_count: entries.length,
+      selectable_count: entries.filter(selectable).length,
     };
   });
 

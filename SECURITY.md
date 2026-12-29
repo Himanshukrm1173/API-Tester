@@ -1,10 +1,10 @@
 # Security Policy
 
-## API Key & Data Handling Guarantee
+## API key handling
 
-- **API keys are never stored.** Keys pasted into API Key Tester live exclusively in browser React state and are forwarded once over HTTPS in the outbound test request.
-- Keys are never written to Postgres, Supabase Storage, `localStorage`, `sessionStorage`, cookies, URLs, server logs, or downloadable JSON reports.
-- All responses, previews, and error messages pass through automatic secret redaction.
+The application forwards credentials over HTTPS without keeping a key history. Discovery, fallback requests and polling can reuse the key. The app does not intentionally persist keys in the database, browser storage or cookies. Destination URLs can include user-selected query values. Prefer authorization headers to avoid exposing secrets in URL logs.
+
+Review all previews, errors and reports before sharing. Redaction covers known fields and common credential formats. It cannot reliably identify arbitrary secrets in user text, media or transformed data. Use disposable, restricted keys. Revoke any credentials accidentally shared.
 
 ## Reporting a Vulnerability
 

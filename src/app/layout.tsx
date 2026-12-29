@@ -48,7 +48,7 @@ export default function RootLayout({
         </a>
 
         <header className="border-b border-border bg-card/80 backdrop-blur-sm">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 max-[360px]:gap-1 max-[360px]:px-2 sm:px-6 sm:py-4">
             <div className="flex min-w-0 items-center gap-2 sm:gap-4">
               <Link
                 href="/"
@@ -85,7 +85,7 @@ export default function RootLayout({
             <div className="flex items-center gap-2">
               <div className="hidden items-center gap-1.5 rounded-full border border-border bg-muted/50 px-3 py-1 text-xs text-muted-foreground md:inline-flex">
                 <ShieldCheck aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>No keys stored &middot; Zero key logging</span>
+                <span>No saved key history</span>
               </div>
               <ThemeToggle />
             </div>

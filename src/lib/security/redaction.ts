@@ -1,25 +1,6 @@
-const SENSITIVE_KEY_NAMES = new Set([
-  "authorization",
-  "proxy-authorization",
-  "x-goog-api-key",
-  "api-subscription-key",
-  "x-api-key",
-  "api-key",
-  "apikey",
-  "api_key",
-  "secret",
-  "token",
-  "access_token",
-  "refresh_token",
-  "cookie",
-  "set-cookie",
-]);
+import { sensitiveField } from "./credentials";
 
 const REDACTED = "[REDACTED]";
-
-function escapeRegExp(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function buildSubstringRanges(
   text: string,
@@ -30,7 +11,7 @@ function buildSubstringRanges(
   if (!secret || !text) return ranges;
 
   const normalizedSecret = secret.trim();
-  const candidates = [secret, normalizedSecret].filter((s) => s.length > 0);
+  const candidates = new Set([secret, normalizedSecret].filter(Boolean));
 
   for (const cand of candidates) {
     // Always redact exact full key match first
@@ -41,7 +22,7 @@ function buildSubstringRanges(
     }
 
     // Redact any contiguous substring of the key of length >= minChunkLen
-    if (cand.length >= minChunkLen) {
+    if (cand.length >= minChunkLen && cand.length <= 1024 && text.length >= minChunkLen) {
       const seenChunks = new Set<string>();
       for (let start = 0; start <= cand.length - minChunkLen; start++) {
         const chunk = cand.slice(start, start + minChunkLen);
@@ -114,17 +95,17 @@ function redactTextForSingleSecret(text: string, secret: string): string {
     // Ignore encoding errors
   }
   try {
-    encodedVariants.add(Buffer.from(trimmedKey, "utf8").toString("base64"));
+    const encoded = typeof Buffer !== "undefined"
+      ? Buffer.from(trimmedKey, "utf8").toString("base64")
+      : btoa(Array.from(new TextEncoder().encode(trimmedKey), (n) => String.fromCharCode(n)).join(""));
+    encodedVariants.add(encoded);
   } catch {
     // Ignore encoding errors
   }
 
   for (const variant of encodedVariants) {
     if (variant.length >= 4) {
-      result = result.replace(
-        new RegExp(escapeRegExp(variant), "g"),
-        REDACTED,
-      );
+      result = result.replaceAll(variant, REDACTED);
     }
   }
 
@@ -153,9 +134,20 @@ export function redactSecret(
     result = redactTextForSingleSecret(result, secret);
   }
 
+  result = result.replace(/([?&])([\w.-]{1,80})=([^&#\s"']*)/g,
+    (original, sep, name) => sensitiveField(name) ? sep + name + "=" + REDACTED : original);
+  // Cover stringified JSON, form data and plain-text header echoes.
+  result = result.replace(
+    /(["']?[\w.-]{1,80}["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'[^']*'|[^&\s,;}]+)/g,
+    (match, prefix: string, value: string) => {
+      const key = prefix.split(/[:=]/, 1)[0].replace(/["']/g, "");
+      if (!sensitiveField(key) || /^(?:Bearer|Basic|Token)$/i.test(value)) return match;
+      return prefix + (value.startsWith('"') ? '"[REDACTED]"' : REDACTED);
+    },
+  );
   // Mask common header and provider key formats as defense in depth
   result = result
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}/gi, `$1${REDACTED}`)
+    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{6,}/gi, `$1${REDACTED}`)
     .replace(
       /\b(sk-[A-Za-z0-9_-]{8,}|nvapi-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{8,}|sb_secret_[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g,
       REDACTED,
@@ -202,7 +194,7 @@ function redactUnknownRecursive(
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       const safeKey = redactSecret(k, apiKey, extraSecrets);
-      if (SENSITIVE_KEY_NAMES.has(k.toLowerCase())) {
+      if (sensitiveField(k)) {
         out[safeKey] = REDACTED;
       } else {
         out[safeKey] = redactUnknownRecursive(v, apiKey, extraSecrets, seen);

@@ -9,7 +9,6 @@ import {
   extractClientIp,
   type RateLimitResult,
 } from "@/lib/security/rate-limit";
-import { redactSecret } from "@/lib/security/redaction";
 import { customRequestSchema, executeCustomRequest } from "./executor";
 
 const MAX_INCOMING_JSON_BYTES = 100 * 1024; // 100 KB max wrapper JSON (64 KB body + fields)
@@ -32,7 +31,6 @@ export async function handleCustomPost(
   request: Request,
   deps: CustomRouteDeps = {},
 ): Promise<Response> {
-  let authSecretForCatch = "";
 
   try {
     const originCheck = checkSameOriginRequest(request);
@@ -117,7 +115,10 @@ export async function handleCustomPost(
       );
     }
 
-    authSecretForCatch = parsed.data.authValue ?? "";
+    if (!parsed.data.costConfirmed) {
+      return Response.json({ error: "Confirm the destination and possible charges." },
+        { status: 400, headers: rateHeaders });
+    }
 
     const captchaVerifier =
       deps.verifyCaptcha ?? ((opts) => verifyTurnstileToken(opts));
@@ -153,16 +154,13 @@ export async function handleCustomPost(
       { status: 200, headers: rateHeaders },
     );
   } catch (err) {
-    const safeMsg = redactSecret(
-      err instanceof Error ? err.message : "Custom request rejected.",
-      authSecretForCatch,
-    );
+    const message = err instanceof Error ? err.message : "";
     const isPolicyRejection =
       /HTTPS|SSRF|port|credentials|blocked|header|DNS|Multipart|Invalid URL|disallowed|private|reserved|64 KB|empty|whitespace|hostname is missing|did not resolve/i.test(
-        safeMsg,
+        message,
       );
     return Response.json(
-      { error: isPolicyRejection ? safeMsg : "Custom request failed." },
+      { error: isPolicyRejection ? "Request rejected. Check HTTPS, port 443, DNS, headers and body size." : "Custom request failed." },
       { status: isPolicyRejection ? 400 : 500, headers: NO_STORE_HEADERS },
     );
   }

@@ -10,13 +10,16 @@ declare global {
         container: HTMLElement,
         options: {
           sitekey: string;
+          size: "normal" | "compact";
+          retry: "never";
+          "refresh-expired": "manual";
+          "timeout-callback": () => void;
           theme?: "light" | "dark" | "auto";
           callback?: (token: string) => void;
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
         },
       ) => string;
-      reset: (widgetId: string) => void;
       remove: (widgetId: string) => void;
     };
   }
@@ -40,7 +43,6 @@ export interface TurnstileWidgetProps {
   onToken: (token: string) => void;
   onExpire?: () => void;
   onError?: () => void;
-  resetKey?: number;
 }
 
 export function TurnstileWidget({
@@ -48,85 +50,80 @@ export function TurnstileWidget({
   onToken,
   onExpire,
   onError,
-  resetKey = 0,
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const widgetIdRef = useRef<string | null>(null);
-  const callbacksRef = useRef({ onToken, onExpire, onError });
-  const [scriptReady, setScriptReady] = useState(
+  const callbacks = useRef({ onToken, onExpire, onError });
+  const [ready, setReady] = useState(
     () => typeof window !== "undefined" && Boolean(window.turnstile),
   );
-  const [widgetLoadError, setWidgetLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<"loading" | "failed" | "verified">(
+    "loading",
+  );
 
   useEffect(() => {
-    callbacksRef.current = { onToken, onExpire, onError };
+    callbacks.current = { onToken, onExpire, onError };
   }, [onToken, onExpire, onError]);
 
   useEffect(() => {
-    if (!scriptReady || !containerRef.current || !window.turnstile) {
-      return;
-    }
-
-    if (widgetIdRef.current) {
+    const container = containerRef.current;
+    let active = true;
+    let widgetId: string | undefined;
+    const fail = (expired = false) => {
+      if (!active) return;
+      active = false;
+      callbacks.current.onToken("");
+      if (expired) callbacks.current.onExpire?.();
+      else callbacks.current.onError?.();
+      setState("failed");
+    };
+    const timer = window.setTimeout(() => fail(), 45000);
+    const api = window.turnstile;
+    if (ready && api && container) {
       try {
-        window.turnstile.remove(widgetIdRef.current);
+        widgetId = api.render(container, {
+          sitekey: siteKey,
+          theme: "auto",
+          size: container.clientWidth < 300 ? "compact" : "normal",
+          retry: "never",
+          "refresh-expired": "manual",
+          callback: (token) => {
+            if (!active) return;
+            if (!token.trim()) return fail();
+            window.clearTimeout(timer);
+            callbacks.current.onToken(token);
+            setState("verified");
+          },
+          "expired-callback": () => fail(true),
+          "timeout-callback": () => fail(),
+          "error-callback": () => fail(),
+        });
       } catch {
-        // Ignore cleanup errors if already removed
+        fail();
       }
-      widgetIdRef.current = null;
     }
-
-    const widgetId = window.turnstile.render(containerRef.current, {
-      sitekey: siteKey,
-      theme: "auto",
-      callback: (token: string) => {
-        setWidgetLoadError(false);
-        callbacksRef.current.onToken(token);
-      },
-      "expired-callback": () => {
-        callbacksRef.current.onToken("");
-        callbacksRef.current.onExpire?.();
-      },
-      "error-callback": () => {
-        setWidgetLoadError(true);
-        callbacksRef.current.onToken("");
-        callbacksRef.current.onError?.();
-      },
-    });
-    widgetIdRef.current = widgetId;
-
     return () => {
-      if (widgetIdRef.current && window.turnstile) {
+      active = false;
+      window.clearTimeout(timer);
+      if (widgetId) {
         try {
-          window.turnstile.remove(widgetIdRef.current);
+          api?.remove(widgetId);
         } catch {
-          // Ignore cleanup errors on unmount
+          /* Already removed by Turnstile. */
         }
-        widgetIdRef.current = null;
       }
     };
-  }, [scriptReady, siteKey]);
-
-  useEffect(() => {
-    if (resetKey > 0 && widgetIdRef.current && window.turnstile) {
-      try {
-        window.turnstile.reset(widgetIdRef.current);
-      } catch {
-        // Ignore reset errors if widget unmounted
-      }
-    }
-  }, [resetKey]);
+  }, [ready, siteKey, attempt]);
 
   return (
     <div className="space-y-2">
       <Script
         src={TURNSTILE_SCRIPT_URL}
         strategy="afterInteractive"
-        onLoad={() => setScriptReady(true)}
+        onReady={() => setReady(true)}
         onError={() => {
-          setWidgetLoadError(true);
-          callbacksRef.current.onToken("");
-          callbacksRef.current.onError?.();
+          callbacks.current.onToken("");
+          setState("failed");
         }}
       />
       <div
@@ -134,11 +131,36 @@ export function TurnstileWidget({
         data-testid="turnstile-widget"
         className="min-h-[65px]"
       />
-      {widgetLoadError && (
-        <p role="alert" className="text-xs text-destructive">
-          Cloudflare Turnstile failed to load or verify. Please refresh or check
-          browser extensions blocking challenges.cloudflare.com.
+      {state === "loading" && (
+        <p role="status" className="text-sm">
+          Waiting for Cloudflare verification…
         </p>
+      )}
+      {state === "failed" && (
+        <div role="alert" className="space-y-2 text-sm">
+          <p>
+            Verification expired or could not load. Check your connection and
+            allow challenges.cloudflare.com.
+          </p>
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border px-3"
+            onClick={() => {
+              if (!window.turnstile) {
+                window.location.reload();
+                return;
+              }
+              callbacks.current.onToken("");
+              setState("loading");
+              setReady(true);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {typeof window !== "undefined" && window.turnstile
+              ? "Retry verification"
+              : "Reload and clear form"}
+          </button>
+        </div>
       )}
     </div>
   );

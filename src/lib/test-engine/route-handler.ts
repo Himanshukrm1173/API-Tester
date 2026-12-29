@@ -1,3 +1,4 @@
+import { needsConsent, needsVerification } from "./policy";
 import {
   type CaptchaVerificationResult,
   verifyTurnstileToken,
@@ -174,7 +175,11 @@ export async function handleTestPost(
     }
 
     let captchaMode: "enforced" | "dev-bypass" | null = null;
-    if (capability.cost_warning) {
+    if (needsConsent(capability) && !parsed.data.costConfirmed) {
+      return Response.json({ error: "Confirm possible charges for this test before running." },
+        { status: 400, headers: rateHeaders });
+    }
+    if (needsVerification(capability)) {
       const costlyLimiter = deps.checkCostlyRateLimit ?? checkCostlyRateLimitByIp;
       const costlyLimit = await costlyLimiter(ip);
       if (!costlyLimit.allowed) {
@@ -261,7 +266,7 @@ export async function handleTestPost(
     }
 
     const listModelsCapability =
-      catalog.capabilities.find((cap) => cap.key === "list_models") ?? null;
+      catalog.capabilities.find((cap) => cap.key === "list_models" && !needsConsent(cap)) ?? null;
 
     const result = await executeCapabilityTest({
       provider: catalog.provider,

@@ -110,6 +110,7 @@ test("Phase 7: /api/test returns 503 for costly tests when fail-closed, while no
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      costConfirmed: true,
       providerSlug: provider.slug,
       capabilityKey: costlyCap.key,
       apiKey: "dummy-phase7-key-123456",
@@ -147,6 +148,7 @@ test("Phase 7: /api/test returns 503 for costly tests when fail-closed, while no
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      costConfirmed: true,
       providerSlug: provider.slug,
       capabilityKey: textCap.key,
       apiKey: "dummy-phase7-key-123456",
@@ -184,6 +186,7 @@ test("Phase 7: /api/custom returns 503 when Upstash or Turnstile is unavailable 
       name: "Test",
       method: "GET",
       url: "https://example.com",
+      costConfirmed: true,
       authType: "none",
     }),
   });
@@ -280,6 +283,7 @@ test("Phase 7: Turnstile unavailable returns 503 on costly /api/test and /api/cu
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        costConfirmed: true,
         providerSlug: provider.slug,
         capabilityKey: costlyCap.key,
         apiKey: "dummy-phase7-key-123456",
@@ -322,6 +326,7 @@ test("Phase 7: Turnstile unavailable returns 503 on costly /api/test and /api/cu
         name: "Test",
         method: "GET",
         url: "https://example.com",
+        costConfirmed: true,
         authType: "none",
       }),
     }),
@@ -351,6 +356,7 @@ test("Phase 7: Turnstile unavailable returns 503 on costly /api/test and /api/cu
         name: "Test",
         method: "GET",
         url: "https://example.com",
+        costConfirmed: true,
         authType: "none",
       }),
     }),
@@ -538,6 +544,7 @@ test("Phase 7 Turnstile: UI submit guard, prompt, token reset wiring, and server
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        costConfirmed: true,
         providerSlug: provider.slug,
         capabilityKey: costlyCap.key,
         apiKey: "dummy-phase7-key-123456",
@@ -572,4 +579,21 @@ test("Phase 7 Turnstile: UI submit guard, prompt, token reset wiring, and server
     },
   );
   assert.equal(routeMissingRes.status, 400);
+});
+
+test("Consent is enforced server-side even on unflagged text and embeddings", async () => {
+  const provider = makeProvider();
+  for (const key of ["text", "embeddings", "tts"]) {
+    const capability = { ...makeCapability(false), key };
+    const response = await handleTestPost(new Request("http://localhost/api/test", {
+      method: "POST",
+      headers: { host: "localhost", origin: "http://localhost", "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ providerSlug: provider.slug, capabilityKey: key, apiKey: "dummy" }),
+    }), {
+      loadCatalogBySlug: async () => ({ provider, capabilities: [capability] }),
+      fetchFn: async () => assert.fail("Unexpected provider request"),
+    });
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /Confirm possible charges/);
+  }
 });

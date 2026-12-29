@@ -1,3 +1,5 @@
+import { redactUnknown } from "./security/redaction";
+
 export interface ProviderReportInput {
   slug: string;
   name: string;
@@ -70,31 +72,12 @@ export function buildCustomReport<T>(
   result: T,
   exportedAt: string = new Date().toISOString(),
 ) {
-  if (
-    result !== null &&
-    typeof result === "object" &&
-    "rawResponseRedacted" in result
-  ) {
-    const record = result as Record<string, unknown>;
-    return {
-      exportedAt,
-      result: {
-        ...record,
-        rawResponseRedacted: compactNumericArraysForExport(
-          record.rawResponseRedacted,
-        ),
-      },
-    };
-  }
-
-  return {
-    exportedAt,
-    result,
-  };
+  return { exportedAt, result: compactNumericArraysForExport(result) };
 }
 
-export function serializeReport(report: unknown): string {
-  return JSON.stringify(report, null, 2);
+// Every clipboard and download path crosses this boundary, even for older results.
+export function serializeReport(report: unknown, secrets: string[] = []): string {
+  return JSON.stringify(redactUnknown(report, "", secrets), null, 2);
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

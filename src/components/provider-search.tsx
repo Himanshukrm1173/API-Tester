@@ -339,8 +339,9 @@ export function ProviderSearch({ initialProviders }: ProviderSearchProps) {
 
                   <footer className="flex items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
                     <span>
-                      {provider.capability_count} capabilit
-                      {provider.capability_count === 1 ? "y" : "ies"}
+                      {provider.selectable_count === 0
+                        ? "Directory only"
+                        : `${provider.selectable_count ?? provider.capability_count} of ${provider.capability_count} selectable`}
                     </span>
                     <span>
                       Verified{" "}

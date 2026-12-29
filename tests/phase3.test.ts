@@ -446,6 +446,7 @@ test("integration tests cover Vision base64/data-url, STT multipart upload, tran
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        costConfirmed: true,
         providerSlug: provider.slug,
         capabilityKey: "vision",
         apiKey: DUMMY_API_KEY,
@@ -492,6 +493,7 @@ test("integration tests cover Vision base64/data-url, STT multipart upload, tran
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        costConfirmed: true,
         providerSlug: provider.slug,
         capabilityKey: "stt",
         apiKey: DUMMY_API_KEY,

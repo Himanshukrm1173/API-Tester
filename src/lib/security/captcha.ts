@@ -77,6 +77,7 @@ export async function verifyTurnstileToken(options: {
       return {
         ok: false,
         mode: "enforced",
+        unavailable: true,
         reason: "CAPTCHA verification service returned an error.",
       };
     }
@@ -95,9 +96,10 @@ export async function verifyTurnstileToken(options: {
         )
       : [];
 
-    if (errorCodes.length > 0) {
-      // Log only Cloudflare error-codes; never log tokens or secret keys.
-      console.warn("[security] Turnstile verification failed:", errorCodes);
+    if (payload.success !== false || errorCodes.some((code) =>
+      ["internal-error", "invalid-input-secret", "missing-input-secret"].includes(code))) {
+      return { ok: false, mode: "enforced", unavailable: true,
+        reason: "Verification service unavailable. Try again later." };
     }
 
     let reason = "CAPTCHA verification failed. Please complete the challenge again.";
@@ -118,6 +120,7 @@ export async function verifyTurnstileToken(options: {
     return {
       ok: false,
       mode: "enforced",
+      unavailable: true,
       reason: "Unable to verify CAPTCHA challenge.",
     };
   }

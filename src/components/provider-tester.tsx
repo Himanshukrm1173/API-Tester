@@ -50,19 +50,7 @@ import type {
 } from "@/lib/supabase/types";
 import type { TestStatus } from "@/lib/test-engine/status";
 
-const PHASE4_ENABLED_KEYS = new Set([
-  "list_models",
-  "text",
-  "reasoning",
-  "vision",
-  "stt",
-  "embeddings",
-  "translation",
-  "image_generation",
-  "tts",
-  "video_generation",
-  "video_understanding",
-]);
+import { needsConsent, needsVerification, selectable } from "@/lib/test-engine/policy";
 
 const DEFAULT_FALLBACK_PROMPT =
   "Reply in one short sentence confirming you received this test prompt.";
@@ -261,7 +249,13 @@ export function ProviderTester({
   >({});
   const [requestError, setRequestError] = useState<string | null>(null);
   const [statusAnnouncement, setStatusAnnouncement] = useState<string>("");
-  const [showCostConfirm, setShowCostConfirm] = useState(false);
+  const [pending, setPending] = useState<Capability | null>(null);
+  const decision = useRef<((token: string | null) => void) | null>(null);
+  const busy = useRef(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (pending) dialog.current?.showModal();
+  }, [pending]);
   const [captchaToken, setCaptchaToken] = useState<string>("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [copiedErrorKey, setCopiedErrorKey] = useState<string | null>(null);
@@ -274,33 +268,30 @@ export function ProviderTester({
 
   useEffect(() => {
     return () => {
+      decision.current?.(null);
+      decision.current = null;
       cancelRef.current = true;
       abortControllerRef.current?.abort();
     };
   }, []);
 
-  const enabledCapabilities = useMemo(
-    () =>
-      capabilities.filter(
-        (cap) =>
-          PHASE4_ENABLED_KEYS.has(cap.key) && Boolean(cap.method && cap.path),
-      ),
-    [capabilities],
-  );
+  const enabledCapabilities = useMemo(() => capabilities.filter(selectable), [capabilities]);
+  const discovery = enabledCapabilities.find((cap) =>
+    cap.key === "list_models" && !needsConsent(cap));
+  const missingVerification = !turnstileSiteKey?.trim() && process.env.NODE_ENV === "production";
 
-  const costlyCapabilities = useMemo(
-    () => capabilities.filter((cap) => cap.cost_warning),
-    [capabilities],
-  );
-
-  const selectedCostlyCapabilities = useMemo(
-    () =>
-      costlyCapabilities.filter(
-        (cap) =>
-          selectedKeys.includes(cap.key) && Boolean(cap.method && cap.path),
-      ),
-    [costlyCapabilities, selectedKeys],
-  );
+  const finishDecision = (approve: boolean) => {
+    if (!decision.current || !pending) return;
+    const protectedTest = needsVerification(pending);
+    if (approve && protectedTest &&
+        (missingVerification || isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken))) return;
+    const resolve = decision.current;
+    decision.current = null;
+    dialog.current?.close();
+    setPending(null);
+    setCaptchaToken("");
+    resolve(approve ? (protectedTest ? captchaToken : "") : null);
+  };
 
   const assetByType = useMemo(() => {
     const map = new Map<"image" | "audio" | "video", PublicSampleAsset>();
@@ -351,14 +342,6 @@ export function ProviderTester({
     });
   };
 
-  const handleSelectFreeishChecks = () => {
-    setSelectedKeys(
-      enabledCapabilities
-        .filter((cap) => !cap.cost_warning)
-        .map((cap) => cap.key),
-    );
-  };
-
   const handleClearSelection = () => {
     setSelectedKeys([]);
   };
@@ -381,10 +364,11 @@ export function ProviderTester({
 
   const executeSelectedTests = async () => {
     const trimmedKey = apiKey.trim();
-    if (!trimmedKey || selectedKeys.length === 0 || isRunning) {
+    if (!trimmedKey || selectedKeys.length === 0 || busy.current) {
       return;
     }
 
+    busy.current = true;
     const keysToRun = [...selectedKeys].sort(
       (a, b) => getExecutionOrder(a) - getExecutionOrder(b),
     );
@@ -404,6 +388,19 @@ export function ProviderTester({
 
     for (const capabilityKey of keysToRun) {
       if (cancelRef.current) break;
+      const cap = enabledCapabilities.find((item) => item.key === capabilityKey);
+      if (!cap) continue;
+      // Each protected POST gets its own widget and one decision, including in batches.
+      let token: string | null = "";
+      if (needsConsent(cap)) {
+        token = await new Promise<string | null>((resolve) => {
+          decision.current = resolve;
+          setCaptchaToken("");
+          setTurnstileResetKey((n) => n + 1);
+          setPending(cap);
+        });
+        if (token === null || cancelRef.current) break;
+      }
 
       try {
         const res = await fetch("/api/test", {
@@ -414,7 +411,8 @@ export function ProviderTester({
             providerSlug: provider.slug,
             capabilityKey,
             apiKey: trimmedKey,
-            captchaToken: captchaToken || undefined,
+            costConfirmed: needsConsent(cap),
+            captchaToken: token || undefined,
             prompt:
               capabilityKey === "list_models" ||
               capabilityKey === "vision" ||
@@ -616,10 +614,7 @@ export function ProviderTester({
     setIsRunning(false);
     setIsPollingAsync(false);
     setRunningKeys([]);
-    if (captchaToken) {
-      setCaptchaToken("");
-      setTurnstileResetKey((prev) => prev + 1);
-    }
+    busy.current = false;
     setStatusAnnouncement(
       `Finished ${completedCount} of ${keysToRun.length} test${keysToRun.length === 1 ? "" : "s"}.`,
     );
@@ -629,16 +624,6 @@ export function ProviderTester({
     event.preventDefault();
     if (!apiKey.trim() || selectedKeys.length === 0 || isRunning) return;
 
-    if (selectedCostlyCapabilities.length > 0) {
-      setShowCostConfirm(true);
-      return;
-    }
-
-    await executeSelectedTests();
-  };
-
-  const handleConfirmCostlyRun = async () => {
-    setShowCostConfirm(false);
     await executeSelectedTests();
   };
 
@@ -646,7 +631,7 @@ export function ProviderTester({
     if (orderedResults.length === 0) return;
 
     const reportPayload = buildProviderReport(provider, orderedResults);
-    const blob = new Blob([serializeReport(reportPayload)], {
+    const blob = new Blob([serializeReport(reportPayload, [apiKey])], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -663,7 +648,7 @@ export function ProviderTester({
     if (orderedResults.length === 0) return;
 
     const reportPayload = buildProviderReport(provider, orderedResults);
-    const copied = await copyTextToClipboard(serializeReport(reportPayload));
+    const copied = await copyTextToClipboard(serializeReport(reportPayload, [apiKey]));
     setCopyReportStatus(copied ? "copied" : "error");
     window.setTimeout(() => {
       setCopyReportStatus("idle");
@@ -723,7 +708,7 @@ export function ProviderTester({
   const renderCapabilityRow = (cap: Capability) => {
     const checkboxId = `cap-${cap.key}`;
     const needsConfirmation = !cap.method || !cap.path;
-    const isEnabled = PHASE4_ENABLED_KEYS.has(cap.key) && !needsConfirmation;
+    const isEnabled = selectable(cap);
     const isChecked = isEnabled && selectedKeys.includes(cap.key);
     const isRowLoading = runningKeys.includes(cap.key);
     const matchedAsset =
@@ -835,21 +820,13 @@ export function ProviderTester({
             </Badge>
           )}
 
-          {cap.cost_warning ? (
+          {isEnabled && needsConsent(cap) ? (
             <Badge
               variant="outline"
               className="border-amber-600/45 bg-amber-500/15 text-amber-900 dark:border-amber-400/45 dark:text-amber-300"
             >
               <Coins aria-hidden="true" />
               <span>May cost money</span>
-            </Badge>
-          ) : cap.asset_type !== null ? (
-            <Badge
-              variant="outline"
-              className="border-amber-600/35 bg-amber-500/10 text-amber-900 dark:border-amber-400/35 dark:text-amber-300"
-            >
-              <Coins aria-hidden="true" />
-              <span>May use paid quota</span>
             </Badge>
           ) : null}
 
@@ -867,13 +844,13 @@ export function ProviderTester({
             </Badge>
           )}
 
-          {needsConfirmation && (
+          {!isEnabled && (
             <Badge
               variant="outline"
               className="border-amber-600/35 bg-amber-500/10 text-amber-900 dark:border-amber-400/35 dark:text-amber-300"
             >
               <HelpCircle aria-hidden="true" />
-              <span>Needs confirmation</span>
+              <span>{needsConfirmation ? "Needs confirmation" : "Unavailable"}</span>
             </Badge>
           )}
 
@@ -893,6 +870,17 @@ export function ProviderTester({
     );
   };
 
+  if (enabledCapabilities.length === 0) {
+    return (
+      <section className="space-y-3 rounded-xl border p-5">
+        <h2 className="font-semibold">Directory only</h2>
+        <p>No built-in tests are available for this provider. No key is needed.</p>
+        {capabilities.map((cap) => <p key={cap.id}>{cap.label} — {cap.confirmation_note || "Unavailable"}</p>)}
+        <a className="inline-flex min-h-11 items-center underline" href="/custom">Open Custom API</a>
+      </section>
+    );
+  }
+
   return (
     <div className="space-y-8">
       <section
@@ -908,12 +896,12 @@ export function ProviderTester({
               1. Paste API Key &amp; Configure Prompt
             </h2>
             <p className="text-sm text-muted-foreground">
-              Nothing runs unless you tick capabilities below. Keys stay in memory only.
+              Select a test to run. Our server forwards your key to the provider over HTTPS.
             </p>
           </div>
           <Badge variant="outline" className="w-fit gap-1.5 py-1">
             <KeyRound aria-hidden="true" />
-            <span>Key kept in React memory only</span>
+            <span>No key history</span>
           </Badge>
         </div>
 
@@ -975,8 +963,7 @@ export function ProviderTester({
                 className="text-xs leading-relaxed text-muted-foreground"
               >
                 Use a key you can rotate. Test results may consume your quota.
-                Never saved in localStorage, cookies, URLs, or our database, and
-                redacted from every response and error.
+                Review the results before sharing them.
               </p>
             </div>
 
@@ -1139,7 +1126,7 @@ export function ProviderTester({
           <fieldset className="space-y-4" disabled={isRunning}>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <legend className="text-base font-semibold text-foreground">
-                2. Pick Capabilities ({capabilities.length})
+                2. Pick Capabilities ({enabledCapabilities.length} of {capabilities.length} selectable)
               </legend>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1147,10 +1134,10 @@ export function ProviderTester({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleSelectFreeishChecks}
-                  disabled={isRunning}
+                  onClick={() => discovery && setSelectedKeys([discovery.key])}
+                  disabled={isRunning || !discovery}
                 >
-                  Select all free-ish
+                  List models only
                 </Button>
                 {selectedKeys.length > 0 && (
                   <Button
@@ -1166,15 +1153,10 @@ export function ProviderTester({
               </div>
             </div>
 
-            {costlyCapabilities.length > 0 && !turnstileSiteKey && (
-              <p
-                role="note"
-                className="rounded-lg border border-amber-600/25 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground"
-              >
-                Dev-mode notice: Cloudflare Turnstile CAPTCHA is skipped in
-                local dev because <code>TURNSTILE_*</code> env vars are unset.
-              </p>
-            )}
+            <p className="text-sm text-muted-foreground">
+              Model discovery may use quota. Other tests require separate confirmation.
+              Cancelling stops the remaining tests.
+            </p>
 
             <div className="space-y-3">
               {groupedCapabilities.map((group) => (
@@ -1317,107 +1299,44 @@ export function ProviderTester({
           </div>
         </form>
 
-        {showCostConfirm && (
-          <div
-            role="dialog"
-            aria-modal="true"
+        {pending && (
+          <dialog
+            ref={dialog}
             aria-labelledby="costly-confirm-title"
             aria-describedby="costly-confirm-desc"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setShowCostConfirm(false);
-              }
-            }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+            onCancel={(event) => { event.preventDefault(); finishDecision(false); }}
+            className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg space-y-4 overflow-y-auto overscroll-contain rounded-xl border bg-card p-4 text-foreground shadow-xl backdrop:bg-black/55 sm:p-6"
           >
-            <div className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-card p-6 shadow-xl">
-              <div className="flex items-start gap-3">
-                <Coins
-                  aria-hidden="true"
-                  className="mt-0.5 size-5 shrink-0 text-amber-600"
-                />
-                <div className="space-y-1">
-                  <h3
-                    id="costly-confirm-title"
-                    className="text-base font-semibold text-foreground"
-                  >
-                    Confirm Costly API Tests
-                  </h3>
-                  <p
-                    id="costly-confirm-desc"
-                    className="text-sm text-muted-foreground"
-                  >
-                    The following selected capabilities may incur real provider
-                    charges on your API key. Smallest documented outputs and
-                    cheapest models will be used:
-                  </p>
-                </div>
+            <h3 id="costly-confirm-title" className="text-lg font-semibold">
+              Confirm possible charges
+            </h3>
+            <p className="font-medium wrap-anywhere">{provider.name} · {pending.label}</p>
+            <p id="costly-confirm-desc" className="text-sm">
+              This test may use paid credits or quota. It may also make model discovery,
+              fallback or polling requests. Check your provider’s billing terms before continuing.
+            </p>
+            {needsVerification(pending) && (turnstileSiteKey?.trim() ? (
+              <div className="space-y-2">
+                <TurnstileWidget key={turnstileResetKey} siteKey={turnstileSiteKey}
+                  onToken={setCaptchaToken} />
+                {!captchaToken && <p className="text-sm">{TURNSTILE_VERIFY_PROMPT}</p>}
               </div>
-
-              <ul className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
-                {selectedCostlyCapabilities.map((cap) => (
-                  <li
-                    key={cap.key}
-                    className="flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <span className="font-medium text-foreground">
-                      {cap.label}
-                    </span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {getConfiguredModelLabel(cap) ?? cap.key}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              {turnstileSiteKey ? (
-                <div className="space-y-2">
-                  <TurnstileWidget
-                    siteKey={turnstileSiteKey}
-                    onToken={setCaptchaToken}
-                    onExpire={() => setCaptchaToken("")}
-                    onError={() => setCaptchaToken("")}
-                    resetKey={turnstileResetKey}
-                  />
-                  {isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken) && (
-                    <p className="text-xs text-muted-foreground">
-                      {TURNSTILE_VERIFY_PROMPT}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Local dev mode: Turnstile CAPTCHA is skipped because{" "}
-                  <code>TURNSTILE_*</code> env vars are not configured.
-                </p>
-              )}
-
-              <div className="flex flex-wrap justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setShowCostConfirm(false);
-                    setCaptchaToken("");
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={isTurnstileSubmitBlocked(
-                    turnstileSiteKey,
-                    captchaToken,
-                  )}
-                  onClick={handleConfirmCostlyRun}
-                  className="gap-2"
-                >
-                  <Play aria-hidden="true" />
-                  <span>Confirm &amp; Run Tests</span>
-                </Button>
-              </div>
+            ) : (
+              <p role="status">{missingVerification
+                ? "Verification unavailable. Try again later."
+                : "Local development only. Verification is disabled."}</p>
+            ))}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => finishDecision(false)}>
+                Cancel remaining
+              </Button>
+              <Button type="button" disabled={needsVerification(pending) &&
+                (missingVerification || isTurnstileSubmitBlocked(turnstileSiteKey, captchaToken))}
+                onClick={() => finishDecision(true)}>
+                Confirm and run this test
+              </Button>
             </div>
-          </div>
+          </dialog>
         )}
 
         {requestError && (

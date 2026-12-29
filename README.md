@@ -2,7 +2,7 @@
 
 **Live demo:** https://api-tester-navy.vercel.app
 
-A public, privacy-first web application to test AI and HTTP API keys against verified provider endpoints—without ever persisting API keys.
+A public beta for testing AI and HTTP endpoints. The directory distinguishes selectable tests from informational listings. Selectable means configured, not a guarantee of provider availability or free usage.
 
 ## What It Does
 
@@ -15,8 +15,9 @@ A public, privacy-first web application to test AI and HTTP API keys against ver
 
 ## Privacy & Security Architecture
 
-- **Zero Key Persistence**: API keys live only in browser React state and the single outbound server-side fetch. Never stored in Postgres, `localStorage`, `sessionStorage`, cookies, URLs, logs, or downloadable reports.
-- **Automatic Redaction**: API keys, substrings, and sensitive response headers (`authorization`, `x-api-key`, `set-cookie`, etc.) are scrubbed from all responses, previews, and errors.
+- **Credential handling** — The form holds credentials in memory and sends them over HTTPS to the application server. It can make several provider requests for discovery, fallbacks and polling. The app does not keep key history in its database, browser storage or cookies. Custom query authentication places credentials in the outgoing URL, where destination logs may record them. Prefer headers.
+- **Redaction** — Known credentials and sensitive fields are masked in results. Review all outputs before sharing. Arbitrary text and transformed secrets may escape detection.
+- **Consent** — Only ordinary model discovery can run without a separate confirmation. Other tests and custom requests require `costConfirmed: true`. Each protected test uses a separate Turnstile challenge. Cancelling stops remaining tests, without reversing earlier calls. Even discovery can count against provider quotas.
 - **Database-Driven Endpoints & Host Allowlists**: Provider endpoints, request templates, and `allowed_hosts` live in Supabase (`providers` and `capabilities` tables, public read-only via RLS). Clients never supply URLs for built-in providers.
 - **Abuse Controls**: Same-origin checks (`Origin` / `Sec-Fetch-Site`), trustworthy client IP extraction (`x-vercel-forwarded-for` / `x-real-ip`), Upstash Redis rate limiting (with per-instance in-memory fallback in local dev), Cloudflare Turnstile for costly and custom tests, request/response size caps, and strict timeouts.
 
@@ -51,7 +52,7 @@ A public, privacy-first web application to test AI and HTTP API keys against ver
    - `SUPABASE_SERVICE_ROLE_KEY` (server-side seed & private asset fetch only)
    - `UPSTASH_REDIS_REST_URL` (optional in local dev; required for distributed rate limiting in production)
    - `UPSTASH_REDIS_REST_TOKEN` (optional in local dev)
-   - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (optional in local dev; enables Turnstile widget)
+   - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (optional in local dev, required in production for protected tests)
    - `TURNSTILE_SECRET_KEY` (optional in local dev; enforces server-side Turnstile verification)
 
 3. **Apply Supabase migrations & seed data**
@@ -106,9 +107,10 @@ A public, privacy-first web application to test AI and HTTP API keys against ver
 Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as GitHub repository secrets so `.github/workflows/supabase-keepalive.yml` pings `providers` twice weekly.
 
 ### 4. Post-Deploy Smoke Test Checklist
-1. `GET /api/health` returns `200` `{ "ok": true, "status": "healthy" }` with `Cache-Control: no-store`.
-2. `GET /` loads the 28-provider catalog with search and filter controls.
+1. `GET /api/health` returns `200` `{ "ok": true, "status": "healthy", "scope": "liveness" }` with `Cache-Control: no-store`.
+   This checks route liveness only. Check Supabase, Upstash and Turnstile separately.
+2. `GET /` loads the provider catalog with search and filter controls.
 3. `GET /privacy` renders key-handling and third-party disclosures cleanly.
-4. `POST /api/test` with a valid provider + dummy key returns `NO_ACCESS` (401/403 from provider) with the dummy key redacted from `rawResponseRedacted`.
-5. `POST /api/custom` with `https://127.0.0.1` is rejected (`400` SSRF guard), and without a Turnstile token in production is rejected (`400`).
+4. `POST /api/test` with an enabled list_models endpoint + dummy key returns `NO_ACCESS` (401/403 from provider) with the dummy key redacted from `rawResponseRedacted`.
+5. `POST /api/custom` with `costConfirmed: true` and a disallowed destination in a local fixture is rejected (`400` SSRF guard), and without a Turnstile token in production is rejected (`400`).
 6. Inspect response headers on `/` and `/api/health` to confirm `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` on `/api/*`.

@@ -5,6 +5,7 @@ export async function GET(): Promise<Response> {
     {
       ok: true,
       status: "healthy",
+      scope: "liveness",
     },
     {
       status: 200,

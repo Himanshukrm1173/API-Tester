@@ -42,25 +42,19 @@ export default function PrivacyPage() {
         <h2 className="text-lg font-semibold">1. What happens to your API key</h2>
         <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
           <li>
-            <strong>Memory only:</strong> Your API key stays strictly in
-            browser React state and is sent over HTTPS in the single test
-            request to our server route, which forwards it once to the selected
-            provider.
+            <strong>Request flow</strong> — The form keeps your key in memory.
+            The server uses it for HTTPS calls to your chosen destination.
+            Discovery, retries, fallbacks and job polling can require several requests.
           </li>
           <li>
-            <strong>Never stored:</strong> We never write API keys to
-            Postgres, Supabase Storage,{" "}
-            <code className="font-mono text-xs">localStorage</code>,{" "}
-            <code className="font-mono text-xs">sessionStorage</code>, cookies,
-            or URLs.
+            <strong>Storage</strong> — The app does not save keys to its database,
+            browser storage or cookies. Custom query credentials travel in the
+            destination URL and may appear in third-party logs. Prefer headers.
           </li>
           <li>
-            <strong>Automatic redaction:</strong> Your key (and substrings of
-            it) plus sensitive headers such as{" "}
-            <code className="font-mono text-xs">Authorization</code> and{" "}
-            <code className="font-mono text-xs">x-api-key</code> are scrubbed
-            from all response previews, raw JSON outputs, downloadable reports,
-            and error messages.
+            <strong>Sharing</strong> — The app masks known credentials and sensitive
+            fields. Arbitrary text or transformed secrets can escape detection.
+            Check responses and reports before copying, saving or sharing them.
           </li>
           <li>
             <strong>Recommendation:</strong> Always use a key you can easily
@@ -96,7 +90,7 @@ export default function PrivacyPage() {
             test results).
           </li>
           <li>
-            <strong>Upstash Redis:</strong> Enforces per-IP and global rate
+            <strong>Upstash Redis:</strong> Enforces per-IP rate
             limits to prevent abuse.
           </li>
           <li>
@@ -104,8 +98,7 @@ export default function PrivacyPage() {
             and Custom API mode from automated abuse.
           </li>
           <li>
-            <strong>Selected API Provider:</strong> Receives the single outbound
-            test request with your key when you click Run.
+            <strong>Selected API Provider:</strong> Receives your requests and credentials under its own retention policy.
           </li>
         </ul>
       </section>

@@ -404,6 +404,7 @@ test("integration test against mocked provider covers list_models selection, 404
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        costConfirmed: true,
         providerSlug: provider.slug,
         capabilityKey: "text",
         apiKey: DUMMY_KEY,

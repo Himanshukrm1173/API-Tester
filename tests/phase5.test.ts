@@ -283,6 +283,7 @@ test("DNS rebinding protection pins IP on first lookup, blocks smuggling/cookie 
       body: JSON.stringify({
         method: "POST",
         url: "https://api.example.com/v1/echo",
+        costConfirmed: true,
         authType: "none",
         headers: [{ key: "Cookie", value: "a=b" }],
       }),

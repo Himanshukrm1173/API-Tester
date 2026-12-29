@@ -190,6 +190,7 @@ test("costly-test rate limit (5/hr) and Turnstile CAPTCHA enforcement work accur
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        costConfirmed: true,
         providerSlug: provider.slug,
         capabilityKey: "image_generation",
         apiKey: DUMMY_KEY,
@@ -230,6 +231,7 @@ test("costly-test rate limit (5/hr) and Turnstile CAPTCHA enforcement work accur
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        costConfirmed: true,
         providerSlug: provider.slug,
         capabilityKey: "image_generation",
         apiKey: DUMMY_KEY,
