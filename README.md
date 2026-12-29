@@ -1,116 +1,85 @@
 # API Key Tester
 
-**Live demo:** https://api-tester-navy.vercel.app
+[Open the live demo](https://api-tester-navy.vercel.app/) · [Custom API](https://api-tester-navy.vercel.app/custom) · [Privacy](https://api-tester-navy.vercel.app/privacy) · [Security policy](SECURITY.md) · [CI and tests](https://github.com/Himanshukrm1173/API-Tester/actions/workflows/ci.yml)
 
-A public beta for testing AI and HTTP endpoints. The directory distinguishes selectable tests from informational listings. Selectable means configured, not a guarantee of provider availability or free usage.
+Check which operations your API key can run, inspect the response, and copy or download a JSON report. You can explore the public beta without signing in.
 
-## What It Does
+| Live directory · 29 December 2026 | Count |
+| --- | ---: |
+| Providers listed | 28 |
+| Providers with selectable tests | 21 |
+| Selectable tests | 69 |
+| Directory-only listings | 7 |
 
-- **Provider Catalog (`/`)**: Search 28 doc-verified AI & API providers by name, alias, category (`llm`, `speech`, `image`, `video`, `embeddings`), free offer type (`Free API Access` vs `Student / Consumer Subscription`), and offer status (`active`, `closed`, `unknown`, `paid_only`), with stale-verification warnings (`>90` days) and a direct fallback to Custom API mode.
-- **Built-in Provider Tester (`/p/[slug]`)**:
-  - **Text & Model Discovery (Phase 2)**: Tests `list_models` and `text` endpoints, auto-selecting valid models from `list_models` and falling back cleanly when needed.
-  - **File Inputs — Vision & Speech-to-Text (Phase 3)**: Fetches server-side sample image and audio assets from a private Supabase Storage bucket (`test-assets`), evaluates Vision descriptions and STT word-overlap against `expected_text`, and displays expected vs. received transcripts.
-  - **Costly & Async Capabilities (Phase 4)**: Supports `embeddings`, `image_generation`, `tts`, and `video_generation` with explicit "may cost money" warnings, confirmation dialogs, stricter per-IP rate limits, Cloudflare Turnstile verification, magic-byte validation, and `start` + `poll` (`/api/test/status`) async job handling.
-- **Custom API Mode (`/custom`)**: Test any HTTPS API endpoint with cURL import, method/headers/query/body controls, strict SSRF protection (HTTPS + port 443 only, DNS resolution + IP pinning, no automatic redirects, smuggling header blocks), and downloadable redacted JSON reports.
+These counts describe the controls available on the [live site](https://api-tester-navy.vercel.app/). Availability and pricing depend on the provider, model, region and account. The live catalog can differ from the [seed data](supabase/seed-data.ts).
 
-## Privacy & Security Architecture
+## Try it without a key
 
-- **Credential handling** — The form holds credentials in memory and sends them over HTTPS to the application server. It can make several provider requests for discovery, fallbacks and polling. The app does not keep key history in its database, browser storage or cookies. Custom query authentication places credentials in the outgoing URL, where destination logs may record them. Prefer headers.
-- **Redaction** — Known credentials and sensitive fields are masked in results. Review all outputs before sharing. Arbitrary text and transformed secrets may escape detection.
-- **Consent** — Only ordinary model discovery can run without a separate confirmation. Other tests and custom requests require `costConfirmed: true`. Each protected test uses a separate Turnstile challenge. Cancelling stops remaining tests, without reversing earlier calls. Even discovery can count against provider quotas.
-- **Database-Driven Endpoints & Host Allowlists**: Provider endpoints, request templates, and `allowed_hosts` live in Supabase (`providers` and `capabilities` tables, public read-only via RLS). Clients never supply URLs for built-in providers.
-- **Abuse Controls**: Same-origin checks (`Origin` / `Sec-Fetch-Site`), trustworthy client IP extraction (`x-vercel-forwarded-for` / `x-real-ip`), Upstash Redis rate limiting (with per-instance in-memory fallback in local dev), Cloudflare Turnstile for costly and custom tests, request/response size caps, and strict timeouts.
+1. Open the [provider directory](https://api-tester-navy.vercel.app/) and search by name or alias. Filter by category, offer type or status. A student subscription may exclude API access.
+2. Open [Google Gemini](https://api-tester-navy.vercel.app/p/google-gemini) and choose **List models only**. Selecting an option does not send a request.
+3. In [Custom API](https://api-tester-navy.vercel.app/custom), expand **Import from cURL** and paste the sample below. Importing fills the form and clears the original command. Stop here to avoid sending a request.
 
-## Tech Stack
+```sh
+curl 'https://example.com/demo?mode=preview' -H 'X-Api-Key: DUMMY_ONLY'
+```
 
-- **Framework**: Next.js 16 (App Router, TypeScript)
-- **UI**: Tailwind CSS v4, shadcn/ui, Lucide icons
-- **Validation**: Zod
-- **Database & Storage**: Supabase (Postgres + RLS + private Storage bucket)
-- **Rate Limiting & Bot Protection**: Upstash Redis, Cloudflare Turnstile
-- **Deployment Target**: Vercel
+## Running a test
 
-## Setup
+- **Provider tests** support model discovery, text, reasoning, translation, embeddings, image and video understanding, transcription, speech synthesis, and image or video generation where configured. Some jobs require polling. Directory-only listings do not ask for a key.
+- **Custom requests** support GET, POST, PUT, PATCH and DELETE over HTTPS on port 443. The server validates destinations, pins DNS results and does not follow redirects automatically. Cookies and multipart uploads are blocked.
+- **Costs** depend on your account. Ordinary model discovery may use quota. Other tests ask for individual confirmation. Cancelling stops remaining tests. It cannot undo submitted requests or charges. Custom requests may modify remote data.
+- **Results** show status, timing and response details. HTTP 401 or 403 indicates an access problem. HTTP 429 means rate limiting and leaves key validity unconfirmed. A successful custom HTTP response alone does not prove authentication.
+- **Reports** share a [common export path](src/lib/report.ts) for clipboard and download. Large numeric vectors are summarized. Inspect reports for sensitive data before sharing.
 
-1. **Install dependencies**
+## Credentials and abuse controls
 
-   ```bash
-   npm install
-   ```
+Use a restricted, disposable key. The app holds form values in memory and forwards credentials through its server over HTTPS. Model discovery, fallbacks and polling can make multiple requests. The app does not keep key history in its database, browser storage or cookies.
 
-2. **Configure environment variables**
+Prefer authentication headers. Query values travel in outgoing URLs and may appear in destination logs. [Redaction](src/lib/security/redaction.ts) masks known credentials and sensitive fields. Arbitrary text, media and transformed secrets can escape detection. Read the [privacy disclosure](https://api-tester-navy.vercel.app/privacy) before running tests.
 
-   Copy `.env.example` to `.env.local` and fill in your values (never commit `.env.local`):
+[Server checks](src/lib/test-engine/route-handler.ts) enforce same-origin requests, rate limits and confirmation for potentially billable tests. Every protected test and custom request needs fresh Cloudflare Turnstile verification in production. Missing or unavailable protection services block these calls. See the [capability policy](src/lib/test-engine/policy.ts) and [custom request handler](src/lib/custom/route-handler.ts).
 
-   ```bash
-   cp .env.example .env.local
-   ```
+## Local setup
 
-   Environment variables used by the app (names only):
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` (server-side seed & private asset fetch only)
-   - `UPSTASH_REDIS_REST_URL` (optional in local dev; required for distributed rate limiting in production)
-   - `UPSTASH_REDIS_REST_TOKEN` (optional in local dev)
-   - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (optional in local dev, required in production for protected tests)
-   - `TURNSTILE_SECRET_KEY` (optional in local dev; enforces server-side Turnstile verification)
+The application uses Next.js 16, React, TypeScript, Tailwind CSS, Zod, Supabase, Upstash Redis and Cloudflare Turnstile.
 
-3. **Apply Supabase migrations & seed data**
+Use Node.js 22 as in [CI](.github/workflows/ci.yml). Run these commands from a terminal.
 
-   Run the SQL migrations in `supabase/migrations/` against your Supabase project, then run:
+```sh
+git clone https://github.com/Himanshukrm1173/API-Tester.git
+cd API-Tester
+npm ci
+cp .env.example .env.local
+```
 
-   ```bash
-   npm run seed
-   ```
+Configure [the environment variables](.env.example) for a separate development Supabase project. Apply the [SQL migrations](supabase/migrations) in order. Review the [seed script](scripts/seed.ts) before running it. It creates or updates database rows and uploads sample files.
 
-4. **Run locally & verify**
+```sh
+npm run seed
+npm run dev
+```
 
-   ```bash
-   npm run typecheck
-   npm run lint
-   npm test
-   npm run build
-   npm run dev
-   ```
+Open [localhost](http://localhost:3000). Keep service-role keys, Redis tokens and the Turnstile secret on the server. Never commit local credentials.
 
-## Roadmap
+## Verification and deployment
 
-- **Phase 1**: Foundation (Next.js, Supabase schema, RLS, initial seed, provider search) — Complete
-- **Phase 2**: Text test engine (`list_models`, `text`, redaction, status mapping, rate limiting) — Complete
-- **Phase 3**: File tests (Vision, STT with private Supabase assets, transcript matching) — Complete
-- **Phase 4**: Costly & async tests (Embeddings, Image, TTS, Video start+poll, Turnstile) — Complete
-- **Phase 5**: Custom API mode (cURL import, SSRF guard with DNS pinning, secret redaction) — Complete
-- **Phase 6**: Expanded Provider Catalog (28 verified providers, alias/typo search, filters, stale warnings) — Complete
-- **Phase 7**: Hardening & Launch Prep (fail-closed production controls, `/privacy`, `/api/health`, CI, Dependabot, security review) — Complete
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
 
-## Vercel Deployment & Smoke Test Checklist
+The [regression suite](tests) uses fixtures and mock services. [Launch tests](tests/launch.test.ts) cover credential echoes, malformed JSON, report sanitization, confirmation, verification outages and directory-only entries. The build requires the public Supabase settings.
 
-### 1. Import Repository
-1. Go to [vercel.com/new](https://vercel.com/new) and import `Himanshukrm1173/API-Tester`.
-2. Leave Framework Preset as **Next.js** and Root Directory as `./`.
+| Environment variable | Use |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Catalog reads with row-level security |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side private assets and trusted seeding only |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Verification widget on approved domains |
+| `TURNSTILE_SECRET_KEY` | Server-side verification |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Distributed rate limiting |
 
-### 2. Configure Environment Variables (Names Only)
+Use the Next.js preset and repository root on [Vercel](https://vercel.com/new). Keep production secrets out of untrusted previews. The [optional keep-alive workflow](.github/workflows/supabase-keepalive.yml) uses the public Supabase URL and anonymous key from GitHub secrets.
 
-| Variable Name | Scope | Exposure Rule |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Production, Preview | Safe for `NEXT_PUBLIC_` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Production, Preview | Safe for `NEXT_PUBLIC_` (read-only RLS enforced) |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Production, Preview | Safe for `NEXT_PUBLIC_` |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Production-only** (never Preview if untrusted PRs) | **NEVER** prefix `NEXT_PUBLIC_` |
-| `UPSTASH_REDIS_REST_URL` | **Production-only** | **NEVER** prefix `NEXT_PUBLIC_` |
-| `UPSTASH_REDIS_REST_TOKEN` | **Production-only** | **NEVER** prefix `NEXT_PUBLIC_` |
-| `TURNSTILE_SECRET_KEY` | **Production-only** | **NEVER** prefix `NEXT_PUBLIC_` |
-
-> **Fail-Closed Production Rule:** In `NODE_ENV=production`, if Upstash Redis (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) or Turnstile (`NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`) are missing or unreachable, costly capabilities and `/api/custom` return **HTTP 503** rather than bypassing protection.
-
-### 3. Optional Supabase Keep-Alive
-Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as GitHub repository secrets so `.github/workflows/supabase-keepalive.yml` pings `providers` twice weekly.
-
-### 4. Post-Deploy Smoke Test Checklist
-1. `GET /api/health` returns `200` `{ "ok": true, "status": "healthy", "scope": "liveness" }` with `Cache-Control: no-store`.
-   This checks route liveness only. Check Supabase, Upstash and Turnstile separately.
-2. `GET /` loads the provider catalog with search and filter controls.
-3. `GET /privacy` renders key-handling and third-party disclosures cleanly.
-4. `POST /api/test` with an enabled list_models endpoint + dummy key returns `NO_ACCESS` (401/403 from provider) with the dummy key redacted from `rawResponseRedacted`.
-5. `POST /api/custom` with `costConfirmed: true` and a disallowed destination in a local fixture is rejected (`400` SSRF guard), and without a Turnstile token in production is rejected (`400`).
-6. Inspect response headers on `/` and `/api/health` to confirm `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` on `/api/*`.
+After deployment, open the [liveness endpoint](https://api-tester-navy.vercel.app/api/health), [directory](https://api-tester-navy.vercel.app/), [custom form](https://api-tester-navy.vercel.app/custom) and [privacy page](https://api-tester-navy.vercel.app/privacy) in a signed-out browser. Liveness covers the route only. Check the catalog, verification widget and rate limits separately. Use dummy inputs for smoke tests.
